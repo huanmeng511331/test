@@ -1,0 +1,42 @@
+server:
+  port: 8080
+  tomcat:
+    # 网关限流 64KB，容器侧做兜底限制
+    max-http-form-post-size: 64KB
+    max-swallow-size: 64KB
+
+spring:
+  application:
+    name: todo-app
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: jdbc:mysql://${DB_HOST:127.0.0.1}:${DB_PORT:3306}/${DB_NAME:todo}?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=Asia/Shanghai&rewriteBatchedStatements=true
+    username: ${DB_USERNAME:todo}
+    password: ${DB_PASSWORD:todo}
+    hikari:
+      # 强依赖快速失败：连接与写超时 300ms，避免故障时请求堆积
+      connection-timeout: 300
+      validation-timeout: 300
+      maximum-pool-size: 20
+
+mybatis:
+  mapper-locations: classpath*:mapper/*.xml
+  configuration:
+    map-underscore-to-camel-case: true
+    default-statement-timeout: 3
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+
+todo:
+  task:
+    create:
+      enabled: true
+      # FULL 全量开放；WHITE_LIST 仅灰度租户可用（首发建议 WHITE_LIST）
+      gray-mode: FULL
+      gray-tenants: []
+      rate-limit: 10
+      rate-limit-window-seconds: 60
