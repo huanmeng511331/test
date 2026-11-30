@@ -2,6 +2,7 @@ package com.antdigital.todo.todo.service.impl;
 
 import com.antdigital.todo.common.constant.TodoConstants;
 import com.antdigital.todo.common.context.InvokerContext;
+import com.antdigital.todo.common.context.TraceContextHolder;
 import com.antdigital.todo.common.exception.BizException;
 import com.antdigital.todo.common.exception.TodoErrorEnum;
 import com.antdigital.todo.common.util.TextUtil;
@@ -12,16 +13,15 @@ import com.antdigital.todo.todo.model.vo.TodoItemVO;
 import com.antdigital.todo.todo.repository.TodoItemRepository;
 import com.antdigital.todo.todo.service.TodoItemService;
 import com.antdigital.todo.todo.support.TodoCreateMetrics;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.dao.DuplicateKeyException;
-import org.springframework.stereotype.Service;
-
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.regex.Pattern;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.stereotype.Service;
 
 /**
  * 待办事项服务实现：F01 新增、F02 校验清洗、F03 幂等、F04 结果返回、F05 埋点。
@@ -101,9 +101,9 @@ public class TodoItemServiceImpl implements TodoItemService {
 
         long costMillis = clock.millis() - startMillis;
         todoCreateMetrics.record(TodoErrorEnum.OK.getCode(), costMillis, idempotentHit);
-        LOGGER.info("create todo item success, tenantId={}, creator={}, itemId={}, itemNameLength={}, "
-                        + "idempotentHit={}, cost={}ms",
-                invoker.tenantId(), invoker.creator(), record.getId(),
+        LOGGER.info("create todo item success, traceId={}, tenantId={}, creator={}, itemId={}, "
+                        + "itemNameLength={}, idempotentHit={}, cost={}ms",
+                TraceContextHolder.getTraceId(), invoker.tenantId(), invoker.creator(), record.getId(),
                 TextUtil.codePointLength(itemName), idempotentHit, costMillis);
         return toVO(record);
     }
@@ -113,8 +113,9 @@ public class TodoItemServiceImpl implements TodoItemService {
         ensureSameContent(existing, itemName, description);
         long costMillis = clock.millis() - startMillis;
         todoCreateMetrics.record(TodoErrorEnum.OK.getCode(), costMillis, true);
-        LOGGER.info("create todo item idempotent hit, tenantId={}, creator={}, itemId={}, cost={}ms",
-                existing.getTenantId(), existing.getCreator(), existing.getId(), costMillis);
+        LOGGER.info("create todo item idempotent hit, traceId={}, tenantId={}, creator={}, itemId={}, cost={}ms",
+                TraceContextHolder.getTraceId(), existing.getTenantId(), existing.getCreator(),
+                existing.getId(), costMillis);
         return toVO(existing);
     }
 

@@ -9,6 +9,10 @@ import com.antdigital.todo.todo.model.entity.TodoItemDO;
 import com.antdigital.todo.todo.model.vo.TodoItemVO;
 import com.antdigital.todo.todo.repository.TodoItemRepository;
 import com.antdigital.todo.todo.support.TodoCreateMetrics;
+import java.time.Clock;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -18,11 +22,6 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DuplicateKeyException;
-
-import java.time.Clock;
-import java.time.LocalDateTime;
-import java.time.ZoneId;
-import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
@@ -210,7 +209,8 @@ class TodoItemServiceImplTest {
         // Arrange
         TodoItemDO existing = buildExistingRecord(1000235L, ITEM_NAME, DESCRIPTION);
         when(todoItemRepository.queryByRequestId(TENANT_ID, REQUEST_ID)).thenReturn(null, existing);
-        when(todoItemRepository.insert(any(TodoItemDO.class))).thenThrow(new DuplicateKeyException("uk_todo_item_tenant_req"));
+        when(todoItemRepository.insert(any(TodoItemDO.class)))
+                .thenThrow(new DuplicateKeyException("uk_todo_item_tenant_req"));
 
         // Act
         TodoItemVO result = todoItemService.createTodoItem(
@@ -226,7 +226,8 @@ class TodoItemServiceImplTest {
     void should_throwSystemError_when_duplicateKeyAndRequeryMissed() {
         // Arrange
         when(todoItemRepository.queryByRequestId(TENANT_ID, REQUEST_ID)).thenReturn(null, null);
-        when(todoItemRepository.insert(any(TodoItemDO.class))).thenThrow(new DuplicateKeyException("uk_todo_item_tenant_req"));
+        when(todoItemRepository.insert(any(TodoItemDO.class)))
+                .thenThrow(new DuplicateKeyException("uk_todo_item_tenant_req"));
 
         // Act
         BizException exception = catchThrowableOfType(
@@ -306,6 +307,23 @@ class TodoItemServiceImplTest {
         assertThat(exception).isNotNull();
         assertThat(exception.getErrorCode()).isEqualTo(CODE_PARAM_INVALID);
         assertThat(exception.getMessage()).isEqualTo(TodoConstants.MSG_REQUEST_ID_INVALID);
+    }
+
+    @Test
+    void should_cleanRequestId_when_requestIdHasSurroundingSpaces() {
+        // Arrange
+        when(todoItemRepository.queryByRequestId(TENANT_ID, REQUEST_ID)).thenReturn(null);
+        stubInsertReturningId(1000237L);
+
+        // Act
+        TodoItemVO result = todoItemService.createTodoItem(
+                buildCmd(ITEM_NAME, DESCRIPTION, "  " + REQUEST_ID + "  "), buildInvoker());
+
+        // Assert
+        assertThat(result.getItemId()).isEqualTo("1000237");
+        ArgumentCaptor<TodoItemDO> captor = ArgumentCaptor.forClass(TodoItemDO.class);
+        verify(todoItemRepository).insert(captor.capture());
+        assertThat(captor.getValue().getRequestId()).isEqualTo(REQUEST_ID);
     }
 
     // ==================== createTodoItem 功能开关 ====================

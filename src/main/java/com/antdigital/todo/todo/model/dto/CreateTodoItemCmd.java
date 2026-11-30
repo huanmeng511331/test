@@ -1,7 +1,6 @@
 package com.antdigital.todo.todo.model.dto;
 
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Pattern;
 
 /**
  * 新增待办事项入参（系分 5.1.2 W01）。
@@ -20,9 +19,8 @@ public class CreateTodoItemCmd {
     /** 事项描述，选填，缺省为空串。 */
     private String description;
 
-    /** 幂等键，必填，32~64 位字母、数字或中划线。 */
+    /** 幂等键，必填；长度与字符集在服务端 trim 后由 Service 统一校验（R04）。 */
     @NotBlank(message = "请求标识不能为空")
-    @Pattern(regexp = "^[A-Za-z0-9-]{32,64}$", message = "请求标识非法")
     private String requestId;
 
     public String getItemName() {

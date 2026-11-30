@@ -1,10 +1,9 @@
 package com.antdigital.todo.common.config;
 
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
-
 import java.time.Clock;
 import java.time.ZoneId;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
 
 /**
  * 时钟配置：统一使用 GMT+8，便于单测注入固定时钟。

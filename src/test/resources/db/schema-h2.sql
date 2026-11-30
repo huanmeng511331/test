@@ -14,5 +14,5 @@ CREATE TABLE todo_item
     CONSTRAINT pk_todo_item_id PRIMARY KEY (id)
 );
 
-CREATE UNIQUE INDEX uk_todo_item_tenant_req ON todo_item (tenant_id, request_id);
+CREATE UNIQUE INDEX uk_todo_item_tenant_req ON todo_item (tenant_id, request_id, is_deleted);
 CREATE INDEX idx_todo_item_tenant_creator ON todo_item (tenant_id, creator, gmt_create);

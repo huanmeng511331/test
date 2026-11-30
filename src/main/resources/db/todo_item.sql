@@ -14,7 +14,9 @@ CREATE TABLE `todo_item`
     `gmt_create`   DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     `gmt_modified` DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '最后修改时间，代码维护',
     PRIMARY KEY (`id`),
-    UNIQUE KEY `uk_todo_item_tenant_req` (`tenant_id`, `request_id`),
+    -- 唯一键纳入 is_deleted：逻辑删除后同一 requestId 可重新创建，避免「插入冲突 → 回查为空 → TODO_500」；
+    -- 同一 requestId 仅保留一条已删除记录，后续若支持二次删除需改写 request_id（CR P2-1）。
+    UNIQUE KEY `uk_todo_item_tenant_req` (`tenant_id`, `request_id`, `is_deleted`),
     KEY `idx_todo_item_tenant_creator` (`tenant_id`, `creator`, `gmt_create`)
 ) ENGINE = InnoDB
   DEFAULT CHARSET = utf8mb4 COMMENT ='待办事项表';

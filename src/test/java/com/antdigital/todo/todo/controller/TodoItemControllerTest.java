@@ -26,6 +26,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -174,5 +175,31 @@ class TodoItemControllerTest {
                         .content(VALID_BODY))
                 .andExpect(status().isInternalServerError())
                 .andExpect(jsonPath("$.result").value("TODO_500"));
+    }
+
+    @Test
+    void should_returnTodo004WithServiceUnavailable_when_featureClosed() throws Exception {
+        // Arrange
+        when(todoItemService.createTodoItem(any(CreateTodoItemCmd.class), any(InvokerContext.class)))
+                .thenThrow(new BizException(TodoErrorEnum.FEATURE_CLOSED));
+
+        // Act & Assert
+        mockMvc.perform(post(CREATE_URL)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header(WebConstants.HEADER_TENANT_ID, TENANT_ID)
+                        .header(WebConstants.HEADER_USER_ID, CREATOR)
+                        .content(VALID_BODY))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.result").value("TODO_004"));
+    }
+
+    @Test
+    void should_returnMethodNotAllowed_when_httpMethodUnsupported() throws Exception {
+        // Act & Assert
+        mockMvc.perform(get(CREATE_URL)
+                        .header(WebConstants.HEADER_TENANT_ID, TENANT_ID)
+                        .header(WebConstants.HEADER_USER_ID, CREATOR))
+                .andExpect(status().isMethodNotAllowed())
+                .andExpect(jsonPath("$.result").value("TODO_001"));
     }
 }

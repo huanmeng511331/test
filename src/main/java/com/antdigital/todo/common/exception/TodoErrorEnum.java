@@ -21,8 +21,8 @@ public enum TodoErrorEnum {
     /** 创建频率超限。 */
     RATE_LIMITED("TODO_003", "创建频率超限，请稍后重试", HttpStatus.TOO_MANY_REQUESTS),
 
-    /** 创建功能已关闭。 */
-    FEATURE_CLOSED("TODO_004", "功能暂未开放", HttpStatus.FORBIDDEN),
+    /** 创建功能已关闭；用 503 表达「服务暂不可用」，避免与权限不足（403）混淆。 */
+    FEATURE_CLOSED("TODO_004", "功能暂未开放", HttpStatus.SERVICE_UNAVAILABLE),
 
     /** 登录态缺失或过期。 */
     UNAUTHORIZED("UNAUTHORIZED", "登录态缺失或已过期", HttpStatus.UNAUTHORIZED),

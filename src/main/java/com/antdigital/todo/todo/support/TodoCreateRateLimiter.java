@@ -4,19 +4,21 @@ import com.antdigital.todo.common.context.InvokerContext;
 import com.antdigital.todo.common.exception.BizException;
 import com.antdigital.todo.common.exception.TodoErrorEnum;
 import com.antdigital.todo.todo.config.TodoCreateProperties;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.LongSupplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.function.LongSupplier;
-
 /**
  * 创建待办事项限流器（系分 R08）。
  *
- * <p>单用户（tenantId + creator）与集群两级固定窗口限流，超限快速失败并返回 TODO_003。</p>
+ * <p>两级固定窗口限流：先校验单用户（tenantId + creator）额度，再扣减进程内集群额度，
+ * 避免被单用户拒绝的请求消耗集群配额。集群额度为「单实例」口径，多副本部署时
+ * {@code todo.create.cluster-qps-limit} 需按「200 / 副本数」配置，集群级精确限流由网关承担。</p>
+ * <p>超限快速失败并返回 TODO_003。</p>
  *
  * @author AiWork
  */
@@ -48,6 +50,10 @@ public class TodoCreateRateLimiter {
         this.userQpsLimit = properties.getUserQpsLimit();
         this.clusterCounter = new FixedWindowCounter(properties.getClusterQpsLimit(), timeSupplier);
         this.timeSupplier = timeSupplier;
+        if (this.userQpsLimit <= 0 || properties.getClusterQpsLimit() <= 0) {
+            LOGGER.warn("todo create rate limit disabled by non-positive config, userQpsLimit={}, "
+                    + "clusterQpsLimit={}", this.userQpsLimit, properties.getClusterQpsLimit());
+        }
     }
 
     /**
@@ -56,8 +62,8 @@ public class TodoCreateRateLimiter {
      * @param invoker 调用者上下文
      */
     public void acquire(InvokerContext invoker) {
-        tryAcquireCluster();
         tryAcquireUser(buildUserKey(invoker));
+        tryAcquireCluster();
     }
 
     private void tryAcquireCluster() {

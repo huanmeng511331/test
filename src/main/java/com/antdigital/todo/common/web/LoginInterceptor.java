@@ -3,19 +3,22 @@ package com.antdigital.todo.common.web;
 import com.antdigital.todo.common.constant.WebConstants;
 import com.antdigital.todo.common.context.InvokerContext;
 import com.antdigital.todo.common.context.InvokerContextHolder;
+import com.antdigital.todo.common.context.TraceContextHolder;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.HandlerInterceptor;
 
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-
 /**
  * 登录态拦截器：从平台透传的请求头解析租户与创建人，失败直接返回 401。
+ *
+ * <p>信任边界：{@code X-Tenant-Id} / {@code X-User-Id} 由平台网关校验登录态后注入，
+ * 应用仅可由网关访问，网关必须剥离外部请求携带的同名头，否则租户与创建人可被伪造。</p>
  *
  * @author AiWork
  */
@@ -40,7 +43,9 @@ public class LoginInterceptor implements HandlerInterceptor {
             writeUnauthorized(response);
             return false;
         }
-        InvokerContextHolder.set(new InvokerContext(tenantId.strip(), creator.strip()));
+        InvokerContext invoker = new InvokerContext(tenantId.strip(), creator.strip());
+        InvokerContextHolder.set(invoker);
+        TraceContextHolder.setInvoker(invoker);
         return true;
     }
 
@@ -48,6 +53,7 @@ public class LoginInterceptor implements HandlerInterceptor {
     public void afterCompletion(HttpServletRequest request, HttpServletResponse response, Object handler,
                                 Exception ex) {
         InvokerContextHolder.clear();
+        TraceContextHolder.clearInvoker();
     }
 
     private boolean isValidLoginState(String value, int maxLength) {

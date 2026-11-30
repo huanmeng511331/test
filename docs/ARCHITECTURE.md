@@ -42,15 +42,18 @@ controller → service → repository → dao.mapper → MySQL(todo_item)
 | 错误码 | `TODO_001` / `TODO_002` / `TODO_003` / `TODO_004` / `TODO_500` / `UNAUTHORIZED` |
 | 时间格式 | 出参 `yyyy-MM-dd HH:mm:ss`，时区 GMT+8（`Clock` Bean 统一提供） |
 | 长整型 | bigint 主键以字符串返回，避免前端精度丢失 |
-| 登录态 | 平台网关校验后以请求头 `X-Tenant-Id` / `X-User-Id` 透传，应用侧不接受前端传参 |
-| 日志 | SLF4J 占位符；不打印事项描述原文；埋点记录结果码、耗时、幂等命中标记 |
+| 登录态 | 平台网关校验后以请求头 `X-Tenant-Id` / `X-User-Id` 透传，应用侧不接受前端传参；**应用仅允许网关访问，网关必须剥离外部同名头**（信任边界，S8.1） |
+| 日志 | SLF4J 占位符；MDC 注入 `traceId` / `tenantId` / `creator`，异常与成功日志均带链路信息；不打印事项描述原文 |
+| 监控 | Micrometer 指标 `todo_create_total{result}` / `todo_create_cost_ms` / `todo_create_idempotent_hit_total`，经 `/actuator/prometheus` 暴露给监控采集 |
 | SQL | 全部 `#{}` 参数化，禁止 `${}` 拼接；不使用 `SELECT *` |
 
 ## 5. 部署形态
 
 - 应用无状态，可水平扩容，最小 2 副本跨可用区。
+- `todo.create.cluster-qps-limit` 为**单实例**固定窗口额度，多副本部署时按「200 / 副本数」配置；集群级精确限流由网关承担。
 - 数据层 MySQL 主从，创建链路只写主库；连接池 HikariCP 单实例最大 20 连接。
-- 配置中心下发 `todo.create.enabled` 与 `todo.create.gray-tenants`，支持秒级关闭与按租户尾号灰度。
+- 配置中心下发 `todo.create.enabled` 与 `todo.create.gray-tenants`，支持秒级关闭与按租户尾号灰度；当前工程读取本地 `application.yml`，接入动态刷新（Nacos/Apollo + `@RefreshScope`）后方可免重启生效。
+- `/actuator/health`、`/actuator/prometheus` 仅内网暴露给探针与监控采集，网关不得对外路由 `/actuator/**`。
 
 ## 6. 变更影响面
 
