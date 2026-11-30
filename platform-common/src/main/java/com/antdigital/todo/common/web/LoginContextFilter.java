@@ -12,6 +12,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
@@ -25,6 +26,9 @@ import java.nio.charset.StandardCharsets;
  *
  * <p>对所有 {@code /api/**} 请求校验网关注入的用户 ID 与租户 ID；任一缺失即返回
  * {@code TODO_005}（401）。校验通过后绑定操作人上下文，并在请求结束（含异常）清理。</p>
+ *
+ * <p>同时把 {@code X-Trace-Id} 写入日志上下文（MDC），使同一请求的入口/出口日志可以串联；
+ * 请求结束后移除，避免线程复用时串号（G16.2）。</p>
  */
 @Component
 public class LoginContextFilter extends OncePerRequestFilter {
@@ -40,34 +44,40 @@ public class LoginContextFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
                                     FilterChain filterChain) throws ServletException, IOException {
-        echoTraceId(request, response);
-        if (!request.getRequestURI().startsWith(CommonConstants.API_PATH_PREFIX)) {
-            filterChain.doFilter(request, response);
-            return;
-        }
-        OperatorContext operatorContext = new OperatorContext(
-                request.getHeader(CommonConstants.HEADER_USER_ID),
-                request.getHeader(CommonConstants.HEADER_USER_NAME),
-                request.getHeader(CommonConstants.HEADER_TENANT_ID),
-                request.getHeader(CommonConstants.HEADER_CLIENT_IP));
-        if (!operatorContext.complete()) {
-            LOGGER.warn("登录态缺失，拒绝访问, path={}", request.getRequestURI());
-            writeUnauthorized(response);
-            return;
-        }
-        OperatorContextHolder.set(operatorContext);
+        bindTraceId(request, response);
         try {
-            filterChain.doFilter(request, response);
+            if (!request.getRequestURI().startsWith(CommonConstants.API_PATH_PREFIX)) {
+                filterChain.doFilter(request, response);
+                return;
+            }
+            OperatorContext operatorContext = new OperatorContext(
+                    request.getHeader(CommonConstants.HEADER_USER_ID),
+                    request.getHeader(CommonConstants.HEADER_USER_NAME),
+                    request.getHeader(CommonConstants.HEADER_TENANT_ID),
+                    request.getHeader(CommonConstants.HEADER_CLIENT_IP));
+            if (!operatorContext.complete()) {
+                LOGGER.warn("登录态缺失，拒绝访问, path={}", request.getRequestURI());
+                writeUnauthorized(response);
+                return;
+            }
+            OperatorContextHolder.set(operatorContext);
+            try {
+                filterChain.doFilter(request, response);
+            } finally {
+                OperatorContextHolder.clear();
+            }
         } finally {
-            OperatorContextHolder.clear();
+            MDC.remove(CommonConstants.MDC_TRACE_ID);
         }
     }
 
-    private void echoTraceId(HttpServletRequest request, HttpServletResponse response) {
+    private void bindTraceId(HttpServletRequest request, HttpServletResponse response) {
         String traceId = request.getHeader(CommonConstants.HEADER_TRACE_ID);
-        if (StringUtils.hasText(traceId)) {
-            response.setHeader(CommonConstants.HEADER_TRACE_ID, traceId);
+        if (!StringUtils.hasText(traceId)) {
+            return;
         }
+        MDC.put(CommonConstants.MDC_TRACE_ID, traceId);
+        response.setHeader(CommonConstants.HEADER_TRACE_ID, traceId);
     }
 
     private void writeUnauthorized(HttpServletResponse response) throws IOException {

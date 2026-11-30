@@ -4,6 +4,7 @@ import com.antdigital.todo.common.api.ResultCodeEnum;
 import com.antdigital.todo.common.context.OperatorContext;
 import com.antdigital.todo.common.exception.BusinessException;
 import com.antdigital.todo.common.id.RequestIdResolver;
+import com.antdigital.todo.common.metrics.MetricNames;
 import com.antdigital.todo.task.converter.TodoTaskConverter;
 import com.antdigital.todo.task.model.cmd.TodoTaskCreateCmd;
 import com.antdigital.todo.task.model.entity.TodoTaskDO;
@@ -12,6 +13,8 @@ import com.antdigital.todo.task.service.TaskCreateGate;
 import com.antdigital.todo.task.service.TodoTaskIdempotentGuard;
 import com.antdigital.todo.task.service.TodoTaskRateLimiter;
 import com.antdigital.todo.task.service.TodoTaskValidator;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -72,6 +75,8 @@ class TodoTaskServiceImplTest {
     @Captor
     private ArgumentCaptor<TodoTaskDO> taskCaptor;
 
+    private final MeterRegistry meterRegistry = new SimpleMeterRegistry();
+
     private TodoTaskServiceImpl todoTaskService;
     private OperatorContext operator;
 
@@ -79,7 +84,8 @@ class TodoTaskServiceImplTest {
     void setUp() {
         Clock fixedClock = Clock.fixed(Instant.parse("2026-11-30T02:21:35Z"), ZoneId.of("Asia/Shanghai"));
         todoTaskService = new TodoTaskServiceImpl(taskCreateGate, todoTaskRateLimiter, todoTaskValidator,
-                todoTaskIdempotentGuard, todoTaskPersister, requestIdResolver, new TodoTaskConverter(fixedClock));
+                todoTaskIdempotentGuard, todoTaskPersister, requestIdResolver,
+                new TodoTaskConverter(fixedClock), meterRegistry);
         operator = new OperatorContext(USER_ID, USER_NAME, TENANT_ID, CLIENT_IP);
     }
 
@@ -149,6 +155,10 @@ class TodoTaskServiceImplTest {
         // Assert
         assertThat(result).isSameAs(existing);
         verify(todoTaskPersister, never()).persist(any(TodoTaskDO.class), any(), any());
+        assertThat(meterRegistry.counter(MetricNames.TODO_TASK_CREATE_IDEMPOTENT_HIT,
+                MetricNames.TAG_TENANT_ID, TENANT_ID).count()).isEqualTo(1.0d);
+        assertThat(meterRegistry.counter(MetricNames.TODO_TASK_CREATE_RESULT,
+                MetricNames.TAG_CODE, ResultCodeEnum.OK.getCode()).count()).isEqualTo(1.0d);
     }
 
     @Test
@@ -164,6 +174,10 @@ class TodoTaskServiceImplTest {
                 .extracting(exception -> ((BusinessException) exception).getResultCode())
                 .isEqualTo(ResultCodeEnum.TODO_008);
         verify(todoTaskPersister, never()).persist(any(TodoTaskDO.class), any(), any());
+        assertThat(meterRegistry.counter(MetricNames.TODO_TASK_CREATE_RATE_LIMITED,
+                MetricNames.TAG_TENANT_ID, TENANT_ID).count()).isEqualTo(1.0d);
+        assertThat(meterRegistry.counter(MetricNames.TODO_TASK_CREATE_RESULT,
+                MetricNames.TAG_CODE, ResultCodeEnum.TODO_008.getCode()).count()).isEqualTo(1.0d);
     }
 
     @Test

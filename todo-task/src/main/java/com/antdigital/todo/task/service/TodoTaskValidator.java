@@ -4,19 +4,28 @@ import com.antdigital.todo.common.api.ResultCodeEnum;
 import com.antdigital.todo.common.exception.BusinessException;
 import com.antdigital.todo.task.constant.TodoTaskConstants;
 import com.antdigital.todo.task.model.cmd.TodoTaskCreateCmd;
+import jakarta.validation.ConstraintViolation;
+import jakarta.validation.Validator;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
+import java.util.Map;
+import java.util.Optional;
 import java.util.regex.Pattern;
 
 /**
  * 新增待办入参校验器。
  *
- * <p>先做内容规范化（去首尾空白、剔除 HTML 标签与脚本片段、过滤控制字符），
- * 再做长度与必填校验，并把规范化结果写回命令对象，保证落库内容与校验口径一致。</p>
+ * <p>先执行命令对象上的约束注解（必填层），再做内容规范化（去首尾空白、
+ * 剔除 HTML 标签与脚本片段、过滤控制字符），最后做长度校验，
+ * 并把规范化结果写回命令对象，保证落库内容与校验口径一致。</p>
  */
 @Component
 public class TodoTaskValidator {
+
+    /** 约束注解命中的字段对应的结果码。 */
+    private static final Map<String, ResultCodeEnum> ANNOTATION_RESULT_CODES =
+            Map.of("taskName", ResultCodeEnum.TODO_002);
 
     private static final Pattern SCRIPT_BLOCK = Pattern.compile("(?is)<script\\b[^>]*>.*?</script>");
 
@@ -30,6 +39,12 @@ public class TodoTaskValidator {
 
     private static final Pattern CONTROL_CHARS = Pattern.compile("[\\p{Cntrl}&&[^\\n\\t]]");
 
+    private final Validator beanValidator;
+
+    public TodoTaskValidator(Validator beanValidator) {
+        this.beanValidator = beanValidator;
+    }
+
     /**
      * 校验并规范化创建入参。
      *
@@ -38,6 +53,7 @@ public class TodoTaskValidator {
      *                           描述超长 {@code TODO_004}
      */
     public void validate(TodoTaskCreateCmd cmd) {
+        validateAnnotations(cmd);
         cmd.setTaskName(normalizeName(cmd.getTaskName()));
         cmd.setTaskDesc(normalizeDesc(cmd.getTaskDesc()));
         if (!StringUtils.hasText(cmd.getTaskName())) {
@@ -49,6 +65,23 @@ public class TodoTaskValidator {
         if (codePointLength(cmd.getTaskDesc()) > TodoTaskConstants.TASK_DESC_MAX_LENGTH) {
             throw new BusinessException(ResultCodeEnum.TODO_004);
         }
+    }
+
+    /**
+     * 执行命令对象上的约束注解，并把违规字段映射为业务错误码。
+     *
+     * @param cmd 创建命令对象
+     * @throws BusinessException 必填字段缺失 {@code TODO_002}；未映射的约束按 {@code TODO_001} 处理
+     */
+    private void validateAnnotations(TodoTaskCreateCmd cmd) {
+        Optional<ConstraintViolation<TodoTaskCreateCmd>> violation =
+                beanValidator.validate(cmd).stream().findFirst();
+        if (violation.isEmpty()) {
+            return;
+        }
+        ResultCodeEnum resultCode = ANNOTATION_RESULT_CODES.get(
+                violation.get().getPropertyPath().toString());
+        throw new BusinessException(resultCode == null ? ResultCodeEnum.TODO_001 : resultCode);
     }
 
     private String normalizeName(String rawName) {

@@ -4,6 +4,7 @@ import com.antdigital.todo.audit.enums.OperateBizTypeEnum;
 import com.antdigital.todo.audit.enums.OperateResultEnum;
 import com.antdigital.todo.audit.enums.OperateTypeEnum;
 import com.antdigital.todo.audit.model.cmd.OperateLogCmd;
+import com.antdigital.todo.common.constant.CommonConstants;
 import com.antdigital.todo.common.context.OperatorContext;
 import com.antdigital.todo.task.constant.TodoTaskConstants;
 import com.antdigital.todo.task.model.cmd.TodoTaskCreateCmd;
@@ -14,6 +15,7 @@ import org.springframework.stereotype.Component;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -24,17 +26,28 @@ import java.util.Map;
 @Component
 public class TodoTaskConverter {
 
+    private static final ZoneId BIZ_ZONE = ZoneId.of(CommonConstants.TIME_ZONE_ASIA_SHANGHAI);
+
     private static final DateTimeFormatter DATE_TIME_FORMATTER =
-            DateTimeFormatter.ofPattern(TodoTaskConstants.DATE_TIME_PATTERN);
+            DateTimeFormatter.ofPattern(TodoTaskConstants.DATE_TIME_PATTERN).withZone(BIZ_ZONE);
 
     private static final int DETAIL_NAME_PREVIEW_LENGTH = 64;
 
     private final Clock clock;
 
+    /**
+     * 生产装配入口：时钟显式绑定东八区，出参时间不受部署机 JVM 默认时区影响
+     * （A11 / G14.4）。
+     */
     public TodoTaskConverter() {
-        this(Clock.systemDefaultZone());
+        this(Clock.system(BIZ_ZONE));
     }
 
+    /**
+     * 可注入时钟的构造器，便于单测固定时间。
+     *
+     * @param clock 时钟
+     */
     public TodoTaskConverter(Clock clock) {
         this.clock = clock;
     }

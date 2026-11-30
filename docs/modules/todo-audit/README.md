@@ -8,7 +8,8 @@
 
 | 类 | 说明 |
 |----|------|
-| `audit.service.OperateLogService` / `impl.OperateLogServiceImpl` | `record(OperateLogCmd)` 同事务写入日志；失败抛 `AUDIT_001`；`detail` 序列化失败置空、超 2048 字符截断并追加「…」 |
+| `audit.service.OperateLogService` / `impl.OperateLogServiceImpl` | `record(OperateLogCmd)` 同事务写入日志；失败抛 `AUDIT_001`；`detail` 序列化失败置空，超 2048 字符时截断并追加「…」（截断后总长仍为 2048，不越列宽） |
+| 埋点（`OperateLogServiceImpl`） | 写入计数 `audit.write.total`、失败计数 `audit.write.fail`，维度均为 `biz_type`；失败即代表业务事务回滚，按设计 §6.5 触发告警 |
 | `audit.model.cmd.OperateLogCmd` | 通用命令对象，不引用待办领域模型 |
 | `audit.model.entity.OperateLogDO` | 对应 `biz_operate_log` |
 | `audit.dao.mapper.OperateLogMapper` + `resources/mapper/OperateLogMapper.xml` | 单条 insert（自增主键回填） |
@@ -18,7 +19,7 @@
 
 ## 依赖关系
 
-依赖 `platform-common`（错误码、异常、常量）；被 `todo-task` 依赖；不依赖 `todo-task`。
+依赖 `platform-common`（错误码、异常、常量、指标名）；被 `todo-task` 依赖；不依赖 `todo-task`。
 
 ## 表结构
 

@@ -20,6 +20,12 @@ public final class CommonConstants {
     /** 链路追踪标识请求头。 */
     public static final String HEADER_TRACE_ID = "X-Trace-Id";
 
+    /** 链路追踪标识在日志上下文（MDC）中的键名。 */
+    public static final String MDC_TRACE_ID = "traceId";
+
+    /** 业务统一时区：东八区。 */
+    public static final String TIME_ZONE_ASIA_SHANGHAI = "Asia/Shanghai";
+
     /** 需要登录态的业务接口前缀。 */
     public static final String API_PATH_PREFIX = "/api";
 

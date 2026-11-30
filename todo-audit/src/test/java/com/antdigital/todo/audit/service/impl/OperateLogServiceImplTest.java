@@ -8,7 +8,10 @@ import com.antdigital.todo.audit.model.cmd.OperateLogCmd;
 import com.antdigital.todo.audit.model.entity.OperateLogDO;
 import com.antdigital.todo.common.api.ResultCodeEnum;
 import com.antdigital.todo.common.exception.BusinessException;
+import com.antdigital.todo.common.metrics.MetricNames;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -42,11 +45,13 @@ class OperateLogServiceImplTest {
     @Captor
     private ArgumentCaptor<OperateLogDO> operateLogCaptor;
 
+    private final MeterRegistry meterRegistry = new SimpleMeterRegistry();
+
     private OperateLogServiceImpl operateLogService;
 
     @BeforeEach
     void setUp() {
-        operateLogService = new OperateLogServiceImpl(new ObjectMapper(), operateLogRepository);
+        operateLogService = new OperateLogServiceImpl(new ObjectMapper(), operateLogRepository, meterRegistry);
     }
 
     @Test
@@ -106,7 +111,7 @@ class OperateLogServiceImplTest {
         // Assert
         verify(operateLogRepository).insert(operateLogCaptor.capture());
         String detail = operateLogCaptor.getValue().getDetail();
-        assertThat(detail).hasSize(OperateLogServiceImpl.DETAIL_MAX_LENGTH + 1);
+        assertThat(detail).hasSize(OperateLogServiceImpl.DETAIL_MAX_LENGTH);
         assertThat(detail).endsWith(OperateLogServiceImpl.TRUNCATED_SUFFIX);
     }
 
@@ -138,6 +143,10 @@ class OperateLogServiceImplTest {
                 .isInstanceOf(BusinessException.class)
                 .extracting(exception -> ((BusinessException) exception).getResultCode())
                 .isEqualTo(ResultCodeEnum.AUDIT_001);
+        assertThat(meterRegistry.counter(MetricNames.AUDIT_WRITE_TOTAL,
+                MetricNames.TAG_BIZ_TYPE, OperateBizTypeEnum.TODO_TASK.getCode()).count()).isEqualTo(1.0d);
+        assertThat(meterRegistry.counter(MetricNames.AUDIT_WRITE_FAIL,
+                MetricNames.TAG_BIZ_TYPE, OperateBizTypeEnum.TODO_TASK.getCode()).count()).isEqualTo(1.0d);
     }
 
     private OperateLogCmd buildCmd() {

@@ -3,7 +3,8 @@ package com.antdigital.todo.common.context;
 /**
  * 操作人上下文的请求级持有器。
  *
- * <p>由登录态过滤器在请求进入时绑定、请求结束（含异常）在 finally 中清理，避免线程复用串号。</p>
+ * <p>由登录态过滤器在请求进入时绑定、请求结束（含异常）在 finally 中清理，
+ * 避免线程复用串号。</p>
  */
 public final class OperatorContextHolder {
 

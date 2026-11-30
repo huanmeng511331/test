@@ -3,6 +3,8 @@ package com.antdigital.todo.task.service;
 import com.antdigital.todo.common.api.ResultCodeEnum;
 import com.antdigital.todo.common.exception.BusinessException;
 import com.antdigital.todo.task.model.cmd.TodoTaskCreateCmd;
+import jakarta.validation.Validation;
+import jakarta.validation.Validator;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -21,7 +23,9 @@ class TodoTaskValidatorTest {
     private static final int NAME_MAX_LENGTH = 128;
     private static final int DESC_MAX_LENGTH = 1024;
 
-    private final TodoTaskValidator todoTaskValidator = new TodoTaskValidator();
+    private static final Validator BEAN_VALIDATOR = Validation.buildDefaultValidatorFactory().getValidator();
+
+    private final TodoTaskValidator todoTaskValidator = new TodoTaskValidator(BEAN_VALIDATOR);
 
     @ParameterizedTest
     @NullAndEmptySource

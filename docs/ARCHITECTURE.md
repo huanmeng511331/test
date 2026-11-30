@@ -12,6 +12,7 @@
 | 持久层 | MyBatis 3.0.3 (mybatis-spring-boot-starter) | 显式 SQL、参数化预编译 |
 | 数据库 | MySQL 8.0 | 库表见 `todo-app/src/main/resources/db/schema.sql` |
 | 测试 | JUnit 5 + Mockito + AssertJ | Service 层纯单元测试，不启动 Spring 容器 |
+| 可观测性 | Micrometer + Spring Boot Actuator | 业务埋点走 `MeterRegistry`，应用暴露 `health` 端点 |
 | 构建 | Maven 多模块 | 父 POM 统一依赖版本 |
 
 ## 2. 模块划分
@@ -51,6 +52,7 @@ com.antdigital.todo
 │   ├── context                # OperatorContext / Holder / Resolver
 │   ├── exception              # BusinessException
 │   ├── id                     # RequestIdResolver（幂等键）
+│   ├── metrics                # MetricNames / MetricTagValues（埋点名与脱敏标签）
 │   ├── ratelimit              # RateLimitClient / LocalRateLimitClient
 │   └── web                    # LoginContextFilter / GlobalExceptionHandler
 ├── audit                      # todo-audit
@@ -111,10 +113,13 @@ com.antdigital.todo
 
 | 决策点 | 结论 |
 |--------|------|
-| 幂等 | 唯一索引 `uk_biz_todo_task_req(creator_id, request_id)` 保证；前置探测仅减少无效写，冲突后重查返回已有记录 |
+| 幂等 | 唯一索引 `uk_biz_todo_task_req(creator_id, request_id)` 保证；前置探测仅减少无效写，冲突后重查返回已有记录；重查 SQL 的查询列与该索引完全一致（不带 `tenant_id`），命中记录归属其他租户时拒绝复用并返回 `TODO_006` |
 | 归属 | `creatorId`/`tenantId` 只取登录态；请求体不反序列化受控字段 |
 | 事务 | 事务边界收敛在 `TodoTaskPersister#persist`（`@Transactional`，3s 超时），事务内仅「主记录 insert + 操作日志 insert」两条写语句；开关、限流、校验、幂等前置探测与对象转换均在事务外完成 |
 | 内容安全 | 剔除 script/style 块、HTML 标签、`javascript:`、`on*` 属性与控制字符；名称换行转空格、描述保留换行 |
+| 入参校验 | 必填由 `TodoTaskCreateCmd` 上的约束注解声明，由 `TodoTaskValidator` 编程触发并映射为 `TODO_002`；长度按 Unicode 码点计算，保留在 Validator 中（注解无法表达码点语义） |
+| 审计失败 | 审计写抛出的任何运行时异常（含 `AUDIT_001`）统一转换为 `TODO_007`，避免被兜底处理器映射为 `TODO_006` 或误判为参数错误 |
+| 时间口径 | `Clock`/`DateTimeFormatter` 显式绑定 `Asia/Shanghai`，不依赖部署机 JVM 默认时区 |
 | 限流 | 按「租户 + 用户」60 秒 10 次；实现为可替换 `RateLimitClient`，当前落地本地滑动窗口（Redis 实现可替换接入） |
 | 开关/灰度 | `todo.task.create.enabled` + `gray-mode`(`FULL`/`WHITE_LIST`) + `gray-tenants`，异常时取本地默认值 |
 | 出参 id | 统一字符串，避免前端大整数精度丢失 |
@@ -122,5 +127,21 @@ com.antdigital.todo
 ## 7. 运行态约束
 
 - `LoginContextFilter` 拦截 `/api/**`，白名单为空；`/actuator/health` 不受拦截。
+- `X-Trace-Id` 写入 MDC（键 `traceId`），日志级别列输出 `[traceId=<值>]`，请求结束即清理。
 - 数据库为强依赖，异常快速失败（连接/校验超时 300ms、语句超时 3s），不做写重试。
 - 建表脚本不随应用自动执行，由 DBA 按变更流程执行。
+
+## 8. 可观测性
+
+埋点通过 `MeterRegistry` 上报，指标名与标签统一定义在 `common.metrics.MetricNames`；
+用户维度一律使用 `MetricTagValues#maskIdentifier` 脱敏后的哈希值。
+
+| 指标 | 维度 | 上报位置 | 用途 |
+|------|------|----------|------|
+| `todo.task.create.total` | `scene`、`tenant_id`、`user_id` | `TodoTaskController#create` 入口 | 调用量与灰度范围 |
+| `todo.task.create.result` | `code` | `TodoTaskServiceImpl#createTask` 出口（成功与异常均计） | 成功率与错误分布 |
+| `todo.task.create.rt` | `code` | 同上 | P99 耗时 |
+| `todo.task.create.idempotent_hit` | `tenant_id` | 幂等命中分支 | 前端重复提交比例 |
+| `todo.task.create.rate_limited` | `tenant_id` | 限流失败分支 | 异常刷量识别 |
+| `audit.write.total` | `biz_type` | `OperateLogServiceImpl#record` | 审计链路写入量 |
+| `audit.write.fail` | `biz_type` | 审计写入异常分支 | 审计失败告警（业务已回滚） |

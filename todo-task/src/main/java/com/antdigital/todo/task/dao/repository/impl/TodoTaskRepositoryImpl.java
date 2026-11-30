@@ -30,7 +30,7 @@ public class TodoTaskRepositoryImpl implements TodoTaskRepository {
     }
 
     @Override
-    public TodoTaskDO selectByRequestId(String tenantId, String creatorId, String requestId) {
-        return todoTaskMapper.selectByRequestId(tenantId, creatorId, requestId);
+    public TodoTaskDO selectByRequestId(String creatorId, String requestId) {
+        return todoTaskMapper.selectByRequestId(creatorId, requestId);
     }
 }

@@ -10,7 +10,11 @@ import java.util.List;
 /**
  * 创建待办功能开关与限流配置，对应配置项前缀 {@code todo.task.create}。
  *
- * <p>配置中心不可用时使用本地默认值：开关默认开启、灰度默认全量、限流 10 次 / 60 秒。</p>
+ * <p>配置中心不可用时使用本地默认值：开关默认开启、灰度默认全量、
+ * 限流 10 次 / 60 秒。</p>
+ *
+ * <p>多副本部署时 {@code rate-limit} 为单副本阈值，实际全局阈值为
+ * 「配置值 × 副本数」，需按副本数均分后配置。</p>
  */
 @Component
 @ConfigurationProperties(prefix = "todo.task.create")

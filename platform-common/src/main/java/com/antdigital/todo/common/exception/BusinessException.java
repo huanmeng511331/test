@@ -15,18 +15,35 @@ public class BusinessException extends RuntimeException {
 
     private final transient Integer retryAfterSeconds;
 
+    /**
+     * 使用结果码自带的用户提示构造异常。
+     *
+     * @param resultCode 结果码
+     */
     public BusinessException(ResultCodeEnum resultCode) {
         super(resultCode.getMessage());
         this.resultCode = resultCode;
         this.retryAfterSeconds = null;
     }
 
+    /**
+     * 使用自定义用户提示构造异常。
+     *
+     * @param resultCode 结果码
+     * @param message    面向用户的提示
+     */
     public BusinessException(ResultCodeEnum resultCode, String message) {
         super(message);
         this.resultCode = resultCode;
         this.retryAfterSeconds = null;
     }
 
+    /**
+     * 包装底层异常构造业务异常，保留原始堆栈用于内网排查。
+     *
+     * @param resultCode 结果码
+     * @param cause      底层异常
+     */
     public BusinessException(ResultCodeEnum resultCode, Throwable cause) {
         super(resultCode.getMessage(), cause);
         this.resultCode = resultCode;

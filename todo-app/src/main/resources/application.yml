@@ -31,6 +31,11 @@ management:
       exposure:
         include: health
 
+logging:
+  pattern:
+    # traceId 由 LoginContextFilter 写入 MDC，便于按请求串联入口/出口日志（G16.2）
+    level: "%5p [traceId=%X{traceId:-}]"
+
 todo:
   task:
     create:
@@ -38,5 +43,6 @@ todo:
       # FULL 全量开放；WHITE_LIST 仅灰度租户可用（首发建议 WHITE_LIST）
       gray-mode: FULL
       gray-tenants: []
+      # 单副本阈值；多副本部署时按副本数均分配置，全局阈值 = 配置值 × 副本数
       rate-limit: 10
       rate-limit-window-seconds: 60

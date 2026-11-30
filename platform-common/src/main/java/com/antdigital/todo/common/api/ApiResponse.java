@@ -16,6 +16,9 @@ public class ApiResponse<T> {
     /** 业务数据，失败时为 {@code null}。 */
     private T data;
 
+    /**
+     * 反序列化与框架实例化使用的无参构造器。
+     */
     public ApiResponse() {
     }
 

@@ -37,8 +37,7 @@
     <select id="selectByRequestId" resultMap="TodoTaskResultMap">
         SELECT <include refid="BaseColumns"/>
         FROM biz_todo_task
-        WHERE tenant_id = #{tenantId}
-          AND creator_id = #{creatorId}
+        WHERE creator_id = #{creatorId}
           AND request_id = #{requestId}
           AND is_deleted = 0
         LIMIT 1

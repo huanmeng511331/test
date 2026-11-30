@@ -1,5 +1,8 @@
 package com.antdigital.todo;
 
+import com.antdigital.todo.common.metrics.MetricNames;
+import com.antdigital.todo.common.metrics.MetricTagValues;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -32,7 +35,9 @@ class TodoTaskCreateIntegrationTest {
     private static final String TASK_NAME = "整理季度预算初稿";
     private static final String REQUEST_ID = "9f2c1b7a4e6d4d0f9a3c5e7b1d2f4a68";
     private static final String REQUEST_BODY = """
-            {"taskName":"整理季度预算初稿","taskDesc":"汇总三个业务线的费用明细","requestId":"9f2c1b7a4e6d4d0f9a3c5e7b1d2f4a68"}
+            {"taskName":"整理季度预算初稿",
+             "taskDesc":"汇总三个业务线的费用明细",
+             "requestId":"9f2c1b7a4e6d4d0f9a3c5e7b1d2f4a68"}
             """;
 
     @Autowired
@@ -40,6 +45,9 @@ class TodoTaskCreateIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private MeterRegistry meterRegistry;
 
     @AfterEach
     void tearDown() {
@@ -85,6 +93,13 @@ class TodoTaskCreateIntegrationTest {
         assertThat(logRow.get("operator_id")).isEqualTo(USER_ID);
         assertThat(((Number) logRow.get("operate_result")).intValue()).isEqualTo(1);
         assertThat(String.valueOf(logRow.get("detail"))).contains(TASK_NAME);
+
+        // Assert - 验证设计 §7.1 要求的调用量埋点已真实上报
+        double createTotal = meterRegistry.counter(MetricNames.TODO_TASK_CREATE_TOTAL,
+                MetricNames.TAG_SCENE, MetricNames.SCENE_CREATE_TODO,
+                MetricNames.TAG_TENANT_ID, TENANT_ID,
+                MetricNames.TAG_USER_ID, MetricTagValues.maskIdentifier(USER_ID)).count();
+        assertThat(createTotal).isGreaterThanOrEqualTo(1.0d);
     }
 
     @Test

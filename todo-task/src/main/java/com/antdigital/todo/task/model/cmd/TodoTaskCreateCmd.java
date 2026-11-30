@@ -1,13 +1,20 @@
 package com.antdigital.todo.task.model.cmd;
 
+import jakarta.validation.constraints.NotBlank;
+
 /**
  * 新增待办命令对象（请求体）。
  *
  * <p>只接收业务字段：创建人、租户、状态等受控字段不接受外部传入。</p>
+ *
+ * <p>必填规则以约束注解声明，由 {@code TodoTaskValidator} 编程触发并映射为
+ * {@code TODO_002}；长度规则按 Unicode 码点计算（注解无法表达该语义），保留在
+ * Validator 中实现。</p>
  */
 public class TodoTaskCreateCmd {
 
     /** 事项名称。 */
+    @NotBlank(message = "请填写事项名称")
     private String taskName;
 
     /** 事项描述。 */

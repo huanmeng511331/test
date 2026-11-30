@@ -21,12 +21,13 @@ public interface TodoTaskMapper {
     /**
      * 按幂等键查询待办记录。
      *
-     * @param tenantId  租户 ID
+     * <p>查询列与唯一索引 {@code uk_biz_todo_task_req(creator_id, request_id)} 严格一致，
+     * 租户归属由调用方校验。</p>
+     *
      * @param creatorId 创建人 ID
      * @param requestId 请求幂等标识
      * @return 待办记录，不存在时返回 {@code null}
      */
-    TodoTaskDO selectByRequestId(@Param("tenantId") String tenantId,
-                                 @Param("creatorId") String creatorId,
+    TodoTaskDO selectByRequestId(@Param("creatorId") String creatorId,
                                  @Param("requestId") String requestId);
 }

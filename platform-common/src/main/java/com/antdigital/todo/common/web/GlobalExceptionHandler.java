@@ -50,7 +50,8 @@ public class GlobalExceptionHandler {
     @ExceptionHandler({HttpMessageNotReadableException.class, MethodArgumentNotValidException.class,
             BindException.class, IllegalArgumentException.class})
     public ResponseEntity<ApiResponse<Void>> handleInvalidRequest(Exception exception) {
-        LOGGER.warn("请求参数非法, type={}, message={}", exception.getClass().getSimpleName(), exception.getMessage());
+        LOGGER.warn("请求参数非法, type={}, message={}",
+                exception.getClass().getSimpleName(), exception.getMessage());
         return ResponseEntity.status(ResultCodeEnum.TODO_001.getHttpStatus())
                 .body(ApiResponse.error(ResultCodeEnum.TODO_001));
     }

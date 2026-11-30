@@ -10,6 +10,7 @@ import jakarta.servlet.FilterChain;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.slf4j.MDC;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
@@ -30,6 +31,7 @@ class LoginContextFilterTest {
     private static final String USER_NAME = "张三";
     private static final String TENANT_ID = "T0001";
     private static final String CLIENT_IP = "10.1.2.3";
+    private static final String TRACE_ID = "4f8c1d2e-9a7b-4c3d-8e1f-0a5b6c7d8e9f";
 
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final LoginContextFilter loginContextFilter = new LoginContextFilter(objectMapper);
@@ -98,6 +100,27 @@ class LoginContextFilterTest {
         assertThat(capturedContext.get().tenantId()).isEqualTo(TENANT_ID);
         assertThat(capturedContext.get().clientIp()).isEqualTo(CLIENT_IP);
         assertThat(OperatorContextHolder.current()).isNull();
+    }
+
+    @Test
+    @DisplayName("请求携带 X-Trace-Id 时写入 MDC 并在请求结束后清理")
+    void should_bindAndClearTraceId_when_headerPresent() throws Exception {
+        // Arrange
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", API_PATH);
+        request.addHeader(CommonConstants.HEADER_USER_ID, USER_ID);
+        request.addHeader(CommonConstants.HEADER_TENANT_ID, TENANT_ID);
+        request.addHeader(CommonConstants.HEADER_TRACE_ID, TRACE_ID);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        AtomicReference<String> capturedTraceId = new AtomicReference<>();
+        FilterChain chain = (req, res) -> capturedTraceId.set(MDC.get(CommonConstants.MDC_TRACE_ID));
+
+        // Act
+        loginContextFilter.doFilter(request, response, chain);
+
+        // Assert
+        assertThat(capturedTraceId.get()).isEqualTo(TRACE_ID);
+        assertThat(response.getHeader(CommonConstants.HEADER_TRACE_ID)).isEqualTo(TRACE_ID);
+        assertThat(MDC.get(CommonConstants.MDC_TRACE_ID)).isNull();
     }
 
     @Test
