@@ -1,0 +1,4 @@
+com/antdigital/todo/task/service/impl/TodoTaskServiceImplTest.class
+com/antdigital/todo/task/service/impl/TodoTaskPersisterTest.class
+com/antdigital/todo/task/controller/TodoTaskControllerTest.class
+com/antdigital/todo/task/service/TodoTaskValidatorTest.class

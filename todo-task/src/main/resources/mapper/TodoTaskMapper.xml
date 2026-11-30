@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.antdigital.todo.task.dao.mapper.TodoTaskMapper">
+
+    <resultMap id="TodoTaskResultMap" type="com.antdigital.todo.task.model.entity.TodoTaskDO">
+        <id column="id" property="id" jdbcType="BIGINT"/>
+        <result column="task_name" property="taskName" jdbcType="VARCHAR"/>
+        <result column="task_desc" property="taskDesc" jdbcType="VARCHAR"/>
+        <result column="status" property="status" jdbcType="TINYINT"/>
+        <result column="creator_id" property="creatorId" jdbcType="VARCHAR"/>
+        <result column="creator_name" property="creatorName" jdbcType="VARCHAR"/>
+        <result column="tenant_id" property="tenantId" jdbcType="VARCHAR"/>
+        <result column="request_id" property="requestId" jdbcType="VARCHAR"/>
+        <result column="is_deleted" property="deleted" jdbcType="TINYINT"/>
+        <result column="gmt_create" property="gmtCreate" jdbcType="TIMESTAMP"/>
+        <result column="gmt_modified" property="gmtModified" jdbcType="TIMESTAMP"/>
+    </resultMap>
+
+    <sql id="BaseColumns">
+        id, task_name, task_desc, status, creator_id, creator_name, tenant_id,
+        request_id, is_deleted, gmt_create, gmt_modified
+    </sql>
+
+    <sql id="InsertColumns">
+        task_name, task_desc, status, creator_id, creator_name, tenant_id,
+        request_id, is_deleted, gmt_create, gmt_modified
+    </sql>
+
+    <insert id="insert" parameterType="com.antdigital.todo.task.model.entity.TodoTaskDO"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO biz_todo_task (<include refid="InsertColumns"/>)
+        VALUES (#{taskName}, #{taskDesc}, #{status}, #{creatorId}, #{creatorName}, #{tenantId},
+                #{requestId}, #{deleted}, #{gmtCreate}, #{gmtModified})
+    </insert>
+
+    <select id="selectByRequestId" resultMap="TodoTaskResultMap">
+        SELECT <include refid="BaseColumns"/>
+        FROM biz_todo_task
+        WHERE creator_id = #{creatorId}
+          AND request_id = #{requestId}
+          AND is_deleted = 0
+        LIMIT 1
+    </select>
+</mapper>
