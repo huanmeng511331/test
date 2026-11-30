@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.antdigital.todo.todo.dao.mapper.TodoItemMapper">
+
+    <resultMap id="TodoItemResultMap" type="com.antdigital.todo.todo.model.entity.TodoItemDO">
+        <id column="id" property="id" jdbcType="BIGINT"/>
+        <result column="tenant_id" property="tenantId" jdbcType="VARCHAR"/>
+        <result column="request_id" property="requestId" jdbcType="VARCHAR"/>
+        <result column="item_name" property="itemName" jdbcType="VARCHAR"/>
+        <result column="description" property="description" jdbcType="VARCHAR"/>
+        <result column="creator" property="creator" jdbcType="VARCHAR"/>
+        <result column="is_deleted" property="deleted" jdbcType="TINYINT"/>
+        <result column="gmt_create" property="gmtCreate" jdbcType="TIMESTAMP"/>
+        <result column="gmt_modified" property="gmtModified" jdbcType="TIMESTAMP"/>
+    </resultMap>
+
+    <sql id="BaseColumns">
+        id, tenant_id, request_id, item_name, description, creator, is_deleted, gmt_create, gmt_modified
+    </sql>
+
+    <select id="selectByRequestId" resultMap="TodoItemResultMap">
+        SELECT
+        <include refid="BaseColumns"/>
+        FROM todo_item
+        WHERE tenant_id = #{tenantId}
+        AND request_id = #{requestId}
+        AND is_deleted = 0
+        LIMIT 1
+    </select>
+
+    <insert id="insert" parameterType="com.antdigital.todo.todo.model.entity.TodoItemDO"
+            useGeneratedKeys="true" keyProperty="id" keyColumn="id">
+        INSERT INTO todo_item (tenant_id, request_id, item_name, description, creator,
+                               is_deleted, gmt_create, gmt_modified)
+        VALUES (#{tenantId}, #{requestId}, #{itemName}, #{description}, #{creator},
+                #{deleted}, #{gmtCreate}, #{gmtModified})
+    </insert>
+
+</mapper>

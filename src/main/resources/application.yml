@@ -1,0 +1,53 @@
+server:
+  port: 8080
+  servlet:
+    encoding:
+      charset: UTF-8
+      force: true
+
+spring:
+  application:
+    name: todo-service
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: jdbc:mysql://127.0.0.1:3306/todo?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&connectTimeout=1000&socketTimeout=3000
+    username: ${TODO_DB_USERNAME:todo}
+    # 口令不设默认值：缺失时启动失败，避免静默使用弱口令（CR S9.1）
+    password: ${TODO_DB_PASSWORD}
+    hikari:
+      maximum-pool-size: 20
+      minimum-idle: 2
+      connection-timeout: 1000
+      idle-timeout: 600000
+      max-lifetime: 1800000
+
+mybatis:
+  mapper-locations: classpath:mapper/*.xml
+  configuration:
+    map-underscore-to-camel-case: true
+
+todo:
+  create:
+    # 创建功能总开关，应急时置为 false 秒级关闭
+    enabled: true
+    # 灰度租户尾号；为空表示全量放开
+    gray-tenants:
+    # 单用户创建 QPS 上限
+    user-qps-limit: 20
+    # 集群创建 QPS 上限；应用内为单实例固定窗口计数，多副本部署时按「200 / 副本数」配置（CR R08）
+    cluster-qps-limit: 200
+
+# 日志：traceId / tenantId / creator 进 MDC，由 TraceIdFilter 与 LoginInterceptor 写入（系分 6.5）
+logging:
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%X{traceId:-}] [%X{tenantId:-}/%X{creator:-}] %logger{40} - %msg%n"
+
+# 监控：仅暴露健康检查与 Prometheus 抓取端点；网关不得对外路由 /actuator/**
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+  endpoint:
+    health:
+      show-details: never
