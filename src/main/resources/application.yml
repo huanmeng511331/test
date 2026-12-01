@@ -1,0 +1,25 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: todo-app
+  jackson:
+    date-format: yyyy-MM-dd HH:mm:ss
+    time-zone: GMT+8
+
+mybatis:
+  mapper-locations: classpath:mapper/*.xml
+  configuration:
+    map-underscore-to-camel-case: false
+
+todo:
+  create:
+    # 创建入口灰度/应急开关：false 时直接返回 TODO_006
+    enabled: true
+    # 单用户每分钟最大创建次数
+    max-per-minute: 30
+
+logging:
+  level:
+    com.dtazziboot: info

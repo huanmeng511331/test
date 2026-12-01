@@ -1,0 +1,13 @@
+spring:
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: ${TODO_DB_URL}
+    username: ${TODO_DB_USERNAME}
+    password: ${TODO_DB_PASSWORD}
+    hikari:
+      maximum-pool-size: 50
+      connection-timeout: 500
+      validation-timeout: 1000
+logging:
+  level:
+    com.dtazziboot: info

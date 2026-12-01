@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.dtazziboot.todo.todo.dao.mapper.TodoRequestLogMapper">
+
+    <resultMap id="TodoRequestLogResultMap" type="com.dtazziboot.todo.todo.dao.entity.TodoRequestLogDO">
+        <id column="id" property="id" jdbcType="BIGINT"/>
+        <result column="tenant_id" property="tenantId" jdbcType="BIGINT"/>
+        <result column="user_id" property="userId" jdbcType="VARCHAR"/>
+        <result column="request_id" property="requestId" jdbcType="VARCHAR"/>
+        <result column="biz_type" property="bizType" jdbcType="VARCHAR"/>
+        <result column="item_id" property="itemId" jdbcType="BIGINT"/>
+        <result column="proc_status" property="procStatus" jdbcType="TINYINT"/>
+        <result column="fail_code" property="failCode" jdbcType="VARCHAR"/>
+        <result column="gmt_create" property="gmtCreate" jdbcType="TIMESTAMP"/>
+        <result column="gmt_modified" property="gmtModified" jdbcType="TIMESTAMP"/>
+    </resultMap>
+
+    <sql id="BaseColumns">
+        id, tenant_id, user_id, request_id, biz_type, item_id, proc_status, fail_code,
+        gmt_create, gmt_modified
+    </sql>
+
+    <insert id="insert" parameterType="com.dtazziboot.todo.todo.dao.entity.TodoRequestLogDO"
+            useGeneratedKeys="true" keyProperty="id" keyColumn="id">
+        INSERT INTO todo_request_log (tenant_id, user_id, request_id, biz_type, item_id,
+                                      proc_status, fail_code, gmt_create, gmt_modified)
+        VALUES (#{tenantId}, #{userId}, #{requestId}, #{bizType}, #{itemId},
+                #{procStatus}, #{failCode}, #{gmtCreate}, #{gmtModified})
+    </insert>
+
+    <select id="selectByKey" resultMap="TodoRequestLogResultMap">
+        SELECT
+        <include refid="BaseColumns"/>
+        FROM todo_request_log
+        WHERE tenant_id = #{tenantId}
+          AND user_id = #{userId}
+          AND biz_type = #{bizType}
+          AND request_id = #{requestId}
+        LIMIT 1
+    </select>
+
+    <update id="markSuccess">
+        UPDATE todo_request_log
+        SET proc_status = 2,
+            item_id     = #{itemId},
+            fail_code   = '',
+            gmt_modified = CURRENT_TIMESTAMP
+        WHERE tenant_id = #{tenantId}
+          AND user_id = #{userId}
+          AND biz_type = #{bizType}
+          AND request_id = #{requestId}
+    </update>
+
+    <update id="markFailed">
+        UPDATE todo_request_log
+        SET proc_status = 3,
+            fail_code   = #{failCode},
+            gmt_modified = CURRENT_TIMESTAMP
+        WHERE tenant_id = #{tenantId}
+          AND user_id = #{userId}
+          AND biz_type = #{bizType}
+          AND request_id = #{requestId}
+    </update>
+</mapper>
