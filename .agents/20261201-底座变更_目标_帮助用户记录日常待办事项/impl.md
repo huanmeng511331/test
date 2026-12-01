@@ -13,7 +13,7 @@
 | CHECK | ✅（L1）/ ⚠️（L2 降级） | L1 静态 198 项断言全通过；L2 因环境无 JDK/Maven 降级 |
 | DOCS | ✅ | 架构文档 + 模块文档 + 本报告 |
 
-## 2. 交付物清单（31 文件）
+## 2. 交付物清单（30 文件）
 
 **工程脚手架（5）**：`pom.xml`（Spring Boot 3.2.5/Java 17/MyBatis 3.0.3）、`.gitignore`、
 `src/main/resources/application.yml`、`src/main/resources/mapper/TodoItemMapper.xml`、
