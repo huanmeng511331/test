@@ -5,6 +5,7 @@ import java.time.LocalDateTime;
 import com.dtazziboot.todo.support.common.ErrorCode;
 import com.dtazziboot.todo.support.exception.BusinessException;
 import com.dtazziboot.todo.support.identity.UserContext;
+import com.dtazziboot.todo.support.util.DateTimeSupport;
 import com.dtazziboot.todo.todo.common.TodoProcStatusEnum;
 import com.dtazziboot.todo.todo.dao.entity.TodoRequestLogDO;
 import com.dtazziboot.todo.todo.dao.mapper.TodoRequestLogMapper;
@@ -99,7 +100,7 @@ public class IdempotentServiceImpl implements IdempotentService {
      * @return 幂等记录
      */
     private TodoRequestLogDO buildProcessingLog(UserContext userContext, String bizType, String requestId) {
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = DateTimeSupport.nowInBusinessZone();
         TodoRequestLogDO record = new TodoRequestLogDO();
         record.setTenantId(userContext.getTenantId());
         record.setUserId(userContext.getUserId());

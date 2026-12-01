@@ -17,9 +17,10 @@ import com.dtazziboot.todo.todo.service.IdempotentService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.core.env.Environment;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.DuplicateKeyException;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -30,6 +31,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -56,14 +58,19 @@ class TodoServiceImplTest {
     @Mock
     private SnowflakeIdGenerator idGenerator;
 
-    @InjectMocks
-    private TodoServiceImpl todoService;
+    @Mock
+    private Environment environment;
 
     /**
-     * 注入构造参数中的开关值（@InjectMocks 无法注入基本类型配置）
+     * 按开关状态构造被测服务（开关每次请求从 Environment 实时读取）
+     *
+     * @param createEnabled 创建入口开关
+     * @return 被测服务
      */
     private TodoServiceImpl newService(boolean createEnabled) {
-        return new TodoServiceImpl(todoItemMapper, idempotentService, idGenerator, createEnabled);
+        when(environment.getProperty(TodoConstants.CREATE_ENABLED_KEY, Boolean.TRUE.toString()))
+                .thenReturn(String.valueOf(createEnabled));
+        return new TodoServiceImpl(todoItemMapper, idempotentService, idGenerator, environment);
     }
 
     // ==================== create 测试 ====================
@@ -77,7 +84,8 @@ class TodoServiceImplTest {
         when(todoItemMapper.insert(any(TodoItemDO.class))).thenReturn(1);
 
         // Act
-        TodoCreateResult result = newService(true).create(buildRequest("提交周报", "整理本周研发进展"), buildUserContext());
+        TodoCreateResult result = newService(true)
+                .create(buildRequest("提交周报", "整理本周研发进展"), buildUserContext());
 
         // Assert
         assertThat(result.getItemId()).isEqualTo(TEST_ITEM_ID);
@@ -86,7 +94,8 @@ class TodoServiceImplTest {
         assertThat(result.getDuplicated()).isFalse();
         assertThat(result.getGmtCreate()).isNotNull();
         verify(idempotentService, times(1))
-                .confirm(any(UserContext.class), eq(TodoConstants.BIZ_TYPE_TODO_CREATE), eq(TEST_REQUEST_ID), eq(TEST_ITEM_ID));
+                .confirm(any(UserContext.class), eq(TodoConstants.BIZ_TYPE_TODO_CREATE),
+                        eq(TEST_REQUEST_ID), eq(TEST_ITEM_ID));
     }
 
     @Test
@@ -243,7 +252,103 @@ class TodoServiceImplTest {
         // Act & Assert
         assertThatThrownBy(() -> newService(false).create(request, buildUserContext()))
                 .isInstanceOf(BusinessException.class)
-                .hasFieldOrPropertyWithValue("code", ErrorCode.TODO_RATE_LIMITED.getCode());
+                .hasFieldOrPropertyWithValue("code", ErrorCode.TODO_FEATURE_DISABLED.getCode());
+        verify(todoItemMapper, never()).insert(any(TodoItemDO.class));
+    }
+
+    @Test
+    void should_allowCreate_when_switchTurnedOnAtRuntime() {
+        // Arrange
+        when(environment.getProperty(TodoConstants.CREATE_ENABLED_KEY, Boolean.TRUE.toString()))
+                .thenReturn(Boolean.FALSE.toString(), Boolean.TRUE.toString());
+        when(idempotentService.acquire(any(UserContext.class), anyString(), anyString())).thenReturn(null);
+        when(idGenerator.nextId()).thenReturn(TEST_ITEM_ID);
+        when(todoItemMapper.insert(any(TodoItemDO.class))).thenReturn(1);
+        TodoServiceImpl service = new TodoServiceImpl(todoItemMapper, idempotentService, idGenerator, environment);
+
+        // Act & Assert
+        assertThatThrownBy(() -> service.create(buildRequest("提交周报", null), buildUserContext()))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("code", ErrorCode.TODO_FEATURE_DISABLED.getCode());
+        TodoCreateResult result = service.create(buildRequest("提交周报", null), buildUserContext());
+        assertThat(result.getDuplicated()).isFalse();
+    }
+
+    @Test
+    void should_releaseIdempotentAndRethrow_when_insertFailsWithoutDuplicateKey() {
+        // Arrange
+        when(idempotentService.acquire(any(UserContext.class), anyString(), anyString())).thenReturn(null);
+        when(idGenerator.nextId()).thenReturn(TEST_ITEM_ID);
+        when(todoItemMapper.insert(any(TodoItemDO.class)))
+                .thenThrow(new DataAccessResourceFailureException("db down"));
+
+        // Act & Assert
+        assertThatThrownBy(() -> newService(true).create(buildRequest("提交周报", null), buildUserContext()))
+                .isInstanceOf(DataAccessResourceFailureException.class);
+        verify(idempotentService, times(1)).release(any(UserContext.class), eq(TodoConstants.BIZ_TYPE_TODO_CREATE),
+                eq(TEST_REQUEST_ID), eq(ErrorCode.TODO_STORAGE_ERROR.getCode()));
+        verify(idempotentService, never()).confirm(any(UserContext.class), anyString(), anyString(), anyLong());
+    }
+
+    @Test
+    void should_releaseIdempotent_when_businessFailureOccurs() {
+        // Arrange
+        when(idempotentService.acquire(any(UserContext.class), anyString(), anyString())).thenReturn(null);
+        when(idGenerator.nextId()).thenThrow(new BusinessException(ErrorCode.TODO_STORAGE_ERROR));
+
+        // Act & Assert
+        assertThatThrownBy(() -> newService(true).create(buildRequest("提交周报", null), buildUserContext()))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("code", ErrorCode.TODO_STORAGE_ERROR.getCode());
+        verify(idempotentService, times(1)).release(any(UserContext.class), eq(TodoConstants.BIZ_TYPE_TODO_CREATE),
+                eq(TEST_REQUEST_ID), eq(ErrorCode.TODO_STORAGE_ERROR.getCode()));
+    }
+
+    @Test
+    void should_rethrowOriginalException_when_releaseItselfFails() {
+        // Arrange
+        when(idempotentService.acquire(any(UserContext.class), anyString(), anyString())).thenReturn(null);
+        when(idGenerator.nextId()).thenReturn(TEST_ITEM_ID);
+        when(todoItemMapper.insert(any(TodoItemDO.class)))
+                .thenThrow(new DataAccessResourceFailureException("db down"));
+        doThrow(new DataAccessResourceFailureException("release failed"))
+                .when(idempotentService).release(any(UserContext.class), anyString(), anyString(), anyString());
+
+        // Act & Assert
+        assertThatThrownBy(() -> newService(true).create(buildRequest("提交周报", null), buildUserContext()))
+                .isInstanceOf(DataAccessResourceFailureException.class)
+                .hasMessageContaining("db down");
+    }
+
+    @Test
+    void should_escapeTitleWithoutExceedingColumnWidth_when_titleExactlyMaxLength() {
+        // Arrange
+        String title = "&".repeat(TodoConstants.TITLE_MAX_LEN);
+        when(idempotentService.acquire(any(UserContext.class), anyString(), anyString())).thenReturn(null);
+        when(idGenerator.nextId()).thenReturn(TEST_ITEM_ID);
+        when(todoItemMapper.insert(any(TodoItemDO.class))).thenReturn(1);
+        ArgumentCaptor<TodoItemDO> captor = ArgumentCaptor.forClass(TodoItemDO.class);
+
+        // Act
+        newService(true).create(buildRequest(title, null), buildUserContext());
+
+        // Assert
+        verify(todoItemMapper).insert(captor.capture());
+        String savedTitle = captor.getValue().getTitle();
+        assertThat(savedTitle).isEqualTo("&amp;".repeat(TodoConstants.TITLE_MAX_LEN));
+        assertThat(savedTitle.codePointCount(0, savedTitle.length()))
+                .isLessThanOrEqualTo(TodoConstants.TITLE_COLUMN_MAX_LEN);
+    }
+
+    @Test
+    void should_throwException_when_escapedTitleExceedsColumnWidth() {
+        // Arrange：41 个双引号原文未超业务上限 100，但转义后为 246 字符，突破列宽 200
+        String title = "\"".repeat(TodoConstants.TITLE_COLUMN_MAX_LEN / 5 + 1);
+
+        // Act & Assert
+        assertThatThrownBy(() -> newService(true).create(buildRequest(title, null), buildUserContext()))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("code", ErrorCode.TODO_TITLE_TOO_LONG.getCode());
         verify(todoItemMapper, never()).insert(any(TodoItemDO.class));
     }
 

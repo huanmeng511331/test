@@ -32,6 +32,9 @@ public enum ErrorCode {
     /** 数据存储异常 */
     TODO_STORAGE_ERROR("TODO_009", "数据存储异常，请稍后重试"),
 
+    /** 创建功能已停用（应急开关关闭） */
+    TODO_FEATURE_DISABLED("TODO_010", "待办事项创建功能已停用"),
+
     /** 未登录或登录态失效 */
     COMMON_NOT_LOGIN("COMMON_001", "未登录或登录态失效"),
 

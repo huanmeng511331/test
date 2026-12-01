@@ -32,7 +32,7 @@ public class AuthInterceptor implements HandlerInterceptor {
     public static final String HEADER_TENANT_ID = "x-tenant-id";
 
     /**
-     * 默认租户标识（单租户部署）
+     * 默认租户标识（单租户部署，网关未下发行时使用）
      */
     public static final long DEFAULT_TENANT_ID = 0L;
 
@@ -57,7 +57,7 @@ public class AuthInterceptor implements HandlerInterceptor {
     }
 
     /**
-     * 解析租户标识，缺省或非法时回落默认租户
+     * 解析租户标识：身份头缺失时按单租户部署回落默认租户，非法值一律拒绝
      *
      * @param tenantHeader 租户请求头
      * @return 租户标识
@@ -66,11 +66,16 @@ public class AuthInterceptor implements HandlerInterceptor {
         if (!StringUtils.hasText(tenantHeader)) {
             return DEFAULT_TENANT_ID;
         }
+        String trimmed = tenantHeader.trim();
         try {
-            return Long.parseLong(tenantHeader.trim());
+            long tenantId = Long.parseLong(trimmed);
+            if (tenantId < 0) {
+                throw new NumberFormatException("negative tenant id");
+            }
+            return tenantId;
         } catch (NumberFormatException e) {
-            logger.warn("tenant header invalid, fallback to default. tenantHeader={}", tenantHeader);
-            return DEFAULT_TENANT_ID;
+            logger.warn("tenant header invalid, request rejected. tenantHeader={}", trimmed);
+            throw new BusinessException(ErrorCode.COMMON_IDENTITY_MISSING);
         }
     }
 }

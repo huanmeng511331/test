@@ -55,7 +55,8 @@ class IdempotentServiceImplTest {
         ArgumentCaptor<TodoRequestLogDO> captor = ArgumentCaptor.forClass(TodoRequestLogDO.class);
 
         // Act
-        Long result = idempotentService.acquire(buildUserContext(), TodoConstants.BIZ_TYPE_TODO_CREATE, TEST_REQUEST_ID);
+        Long result = idempotentService.acquire(buildUserContext(), TodoConstants.BIZ_TYPE_TODO_CREATE,
+                TEST_REQUEST_ID);
 
         // Assert
         assertThat(result).isNull();
@@ -74,7 +75,8 @@ class IdempotentServiceImplTest {
                 .thenReturn(buildLog(TodoProcStatusEnum.SUCCESS, TEST_ITEM_ID));
 
         // Act
-        Long result = idempotentService.acquire(buildUserContext(), TodoConstants.BIZ_TYPE_TODO_CREATE, TEST_REQUEST_ID);
+        Long result = idempotentService.acquire(buildUserContext(), TodoConstants.BIZ_TYPE_TODO_CREATE,
+                TEST_REQUEST_ID);
 
         // Assert
         assertThat(result).isEqualTo(TEST_ITEM_ID);
@@ -101,7 +103,8 @@ class IdempotentServiceImplTest {
                 .thenReturn(buildLog(TodoProcStatusEnum.FAILED, 0L));
 
         // Act
-        Long result = idempotentService.acquire(buildUserContext(), TodoConstants.BIZ_TYPE_TODO_CREATE, TEST_REQUEST_ID);
+        Long result = idempotentService.acquire(buildUserContext(), TodoConstants.BIZ_TYPE_TODO_CREATE,
+                TEST_REQUEST_ID);
 
         // Assert
         assertThat(result).isNull();
@@ -119,7 +122,8 @@ class IdempotentServiceImplTest {
                 .thenThrow(new DuplicateKeyException("uk_todo_request_log_key"));
 
         // Act
-        Long result = idempotentService.acquire(buildUserContext(), TodoConstants.BIZ_TYPE_TODO_CREATE, TEST_REQUEST_ID);
+        Long result = idempotentService.acquire(buildUserContext(), TodoConstants.BIZ_TYPE_TODO_CREATE,
+                TEST_REQUEST_ID);
 
         // Assert
         assertThat(result).isEqualTo(TEST_ITEM_ID);
@@ -144,7 +148,8 @@ class IdempotentServiceImplTest {
     @Test
     void should_markSuccess_when_confirm() {
         // Act
-        idempotentService.confirm(buildUserContext(), TodoConstants.BIZ_TYPE_TODO_CREATE, TEST_REQUEST_ID, TEST_ITEM_ID);
+        idempotentService.confirm(buildUserContext(), TodoConstants.BIZ_TYPE_TODO_CREATE,
+                TEST_REQUEST_ID, TEST_ITEM_ID);
 
         // Assert
         verify(todoRequestLogMapper).markSuccess(TEST_TENANT_ID, TEST_USER_ID,

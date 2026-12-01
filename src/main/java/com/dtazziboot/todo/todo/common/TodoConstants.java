@@ -28,9 +28,19 @@ public final class TodoConstants {
     public static final int REQUEST_ID_MAX_LEN = 64;
 
     /**
-     * 幂等键有效期（秒）
+     * 事项名称列宽（title VARCHAR(200)，按 utf8mb4 字符计）
      */
-    public static final long IDEMPOTENT_TTL_SECONDS = 600L;
+    public static final int TITLE_COLUMN_MAX_LEN = 200;
+
+    /**
+     * 事项描述列宽（content VARCHAR(4000)，按 utf8mb4 字符计）
+     */
+    public static final int CONTENT_COLUMN_MAX_LEN = 4000;
+
+    /**
+     * 创建入口开关配置键
+     */
+    public static final String CREATE_ENABLED_KEY = "todo.create.enabled";
 
     /**
      * 幂等业务类型：创建待办

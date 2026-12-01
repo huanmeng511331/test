@@ -1,7 +1,6 @@
 package com.dtazziboot.todo.todo.service.impl;
 
 import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -9,6 +8,7 @@ import java.util.regex.Pattern;
 import com.dtazziboot.todo.support.common.ErrorCode;
 import com.dtazziboot.todo.support.exception.BusinessException;
 import com.dtazziboot.todo.support.identity.UserContext;
+import com.dtazziboot.todo.support.util.DateTimeSupport;
 import com.dtazziboot.todo.support.util.SnowflakeIdGenerator;
 import com.dtazziboot.todo.support.util.TextSanitizer;
 import com.dtazziboot.todo.todo.api.request.TodoCreateRequest;
@@ -23,7 +23,7 @@ import com.dtazziboot.todo.todo.service.IdempotentService;
 import com.dtazziboot.todo.todo.service.TodoService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.env.Environment;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -49,7 +49,7 @@ public class TodoServiceImpl implements TodoService {
      */
     private static final DateTimeFormatter DATE_TIME_FORMATTER =
             DateTimeFormatter.ofPattern(TodoConstants.DATE_TIME_PATTERN)
-                    .withZone(ZoneId.of(TodoConstants.ZONE_GMT8));
+                    .withZone(DateTimeSupport.BUSINESS_ZONE);
 
     private final TodoItemMapper todoItemMapper;
 
@@ -58,25 +58,25 @@ public class TodoServiceImpl implements TodoService {
     private final SnowflakeIdGenerator idGenerator;
 
     /**
-     * 创建入口开关，false 时直接拒绝（应急止血）
+     * 运行时配置源：创建入口开关每次请求实时读取，支持配置中心热更新
      */
-    private final boolean createEnabled;
+    private final Environment environment;
 
     public TodoServiceImpl(TodoItemMapper todoItemMapper,
                            IdempotentService idempotentService,
                            SnowflakeIdGenerator idGenerator,
-                           @Value("${todo.create.enabled:true}") boolean createEnabled) {
+                           Environment environment) {
         this.todoItemMapper = todoItemMapper;
         this.idempotentService = idempotentService;
         this.idGenerator = idGenerator;
-        this.createEnabled = createEnabled;
+        this.environment = environment;
     }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
     public TodoCreateResult create(TodoCreateRequest request, UserContext userContext) {
-        if (!createEnabled) {
-            throw new BusinessException(ErrorCode.TODO_RATE_LIMITED);
+        if (!isCreateEnabled()) {
+            throw new BusinessException(ErrorCode.TODO_FEATURE_DISABLED);
         }
         String title = validateAndNormalizeTitle(request);
         String content = validateAndNormalizeContent(request);
@@ -96,14 +96,61 @@ public class TodoServiceImpl implements TodoService {
             TodoItemDO duplicated = todoItemMapper.selectByRequestId(
                     userContext.getTenantId(), userContext.getUserId(), requestId);
             if (duplicated == null) {
+                // 占位方尚未落库完成，置失败以允许同幂等键重试，避免永久停留处理中
+                releaseQuietly(userContext, requestId, ErrorCode.TODO_DUPLICATED_PROCESSING.getCode());
                 throw new BusinessException(ErrorCode.TODO_DUPLICATED_PROCESSING, e);
             }
             return toResult(duplicated, true);
+        } catch (RuntimeException e) {
+            // 业务/存储失败：主事务回滚，同时将幂等记录置为失败，允许同 requestId 重试
+            logger.error("todo item create failed, tenantId={}, userId={}, requestId={}, ex={}",
+                    userContext.getTenantId(), userContext.getUserId(), requestId, e.getClass().getSimpleName(), e);
+            releaseQuietly(userContext, requestId, resolveFailCode(e));
+            throw e;
         }
         idempotentService.confirm(userContext, TodoConstants.BIZ_TYPE_TODO_CREATE, requestId, record.getItemId());
         logger.info("todo item created, tenantId={}, userId={}, itemId={}, requestId={}",
                 userContext.getTenantId(), userContext.getUserId(), record.getItemId(), requestId);
         return toResult(record, false);
+    }
+
+    /**
+     * 读取创建入口开关，每次请求实时生效
+     *
+     * @return true 表示创建功能可用
+     */
+    private boolean isCreateEnabled() {
+        return Boolean.parseBoolean(
+                environment.getProperty(TodoConstants.CREATE_ENABLED_KEY, Boolean.TRUE.toString()));
+    }
+
+    /**
+     * 幂等释放：失败补偿本身异常时仅记录日志，不覆盖原始业务异常
+     *
+     * @param userContext 当前用户
+     * @param requestId   幂等键
+     * @param failCode    失败错误码
+     */
+    private void releaseQuietly(UserContext userContext, String requestId, String failCode) {
+        try {
+            idempotentService.release(userContext, TodoConstants.BIZ_TYPE_TODO_CREATE, requestId, failCode);
+        } catch (RuntimeException releaseException) {
+            logger.error("idempotent release failed, tenantId={}, userId={}, requestId={}, failCode={}",
+                    userContext.getTenantId(), userContext.getUserId(), requestId, failCode, releaseException);
+        }
+    }
+
+    /**
+     * 依据异常类型映射幂等记录失败错误码
+     *
+     * @param e 业务异常
+     * @return 失败错误码
+     */
+    private String resolveFailCode(RuntimeException e) {
+        if (e instanceof BusinessException businessException) {
+            return businessException.getCode();
+        }
+        return ErrorCode.TODO_STORAGE_ERROR.getCode();
     }
 
     /**
@@ -126,10 +173,10 @@ public class TodoServiceImpl implements TodoService {
     }
 
     /**
-     * 校验并规范化事项名称：去空白、净化、长度限制
+     * 校验并规范化事项名称：去空白、净化、长度限制、转义
      *
      * @param request 创建入参
-     * @return 规范化后的名称
+     * @return 可直接落库的名称
      */
     private String validateAndNormalizeTitle(TodoCreateRequest request) {
         String title = TextSanitizer.normalize(request.getTitle());
@@ -139,14 +186,15 @@ public class TodoServiceImpl implements TodoService {
         if (TextSanitizer.codePointLength(title) > TodoConstants.TITLE_MAX_LEN) {
             throw new BusinessException(ErrorCode.TODO_TITLE_TOO_LONG);
         }
-        return TextSanitizer.escapeHtml(title);
+        return fitToColumn(TextSanitizer.escapeHtml(title), TodoConstants.TITLE_COLUMN_MAX_LEN,
+                ErrorCode.TODO_TITLE_TOO_LONG);
     }
 
     /**
-     * 校验并规范化事项描述：允许为空，非空时校验长度
+     * 校验并规范化事项描述：允许为空，非空时校验长度、转义
      *
      * @param request 创建入参
-     * @return 规范化后的描述，未填写时为空串
+     * @return 可直接落库的描述，未填写时为空串
      */
     private String validateAndNormalizeContent(TodoCreateRequest request) {
         String content = TextSanitizer.normalize(request.getContent());
@@ -156,7 +204,23 @@ public class TodoServiceImpl implements TodoService {
         if (TextSanitizer.codePointLength(content) > TodoConstants.CONTENT_MAX_LEN) {
             throw new BusinessException(ErrorCode.TODO_CONTENT_TOO_LONG);
         }
-        return TextSanitizer.escapeHtml(content);
+        return fitToColumn(TextSanitizer.escapeHtml(content), TodoConstants.CONTENT_COLUMN_MAX_LEN,
+                ErrorCode.TODO_CONTENT_TOO_LONG);
+    }
+
+    /**
+     * 校验落库值不突破列宽：业务上限按原文校验，列宽按转义后实际写入值校验
+     *
+     * @param escaped     转义后的文本
+     * @param columnMax   列宽字符数
+     * @param tooLongCode 超长错误码
+     * @return 转义后的文本
+     */
+    private String fitToColumn(String escaped, int columnMax, ErrorCode tooLongCode) {
+        if (TextSanitizer.codePointLength(escaped) > columnMax) {
+            throw new BusinessException(tooLongCode);
+        }
+        return escaped;
     }
 
     /**
@@ -207,7 +271,7 @@ public class TodoServiceImpl implements TodoService {
      */
     private TodoItemDO buildRecord(UserContext userContext, String requestId,
                                    String title, String content, int priority) {
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = DateTimeSupport.nowInBusinessZone();
         TodoItemDO record = new TodoItemDO();
         record.setItemId(idGenerator.nextId());
         record.setTenantId(userContext.getTenantId());
