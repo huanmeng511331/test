@@ -157,6 +157,55 @@ class TodoServiceImplTest {
     }
 
     @Test
+    void should_accept_when_titleExactlyAtLimit() {
+        // Arrange (Given)
+        LoginContext loginContext = new LoginContext();
+        loginContext.setTenantId(TENANT_ID);
+        loginContext.setUserId(USER_ID);
+        LoginContextHolder.set(loginContext);
+
+        when(todoMapper.insert(any(TodoDO.class))).thenAnswer(invocation -> {
+            TodoDO todoDO = invocation.getArgument(0);
+            todoDO.setId(2001L);
+            return 1;
+        });
+
+        TodoCreateRequest request = new TodoCreateRequest();
+        request.setTitle("a".repeat(100));
+
+        // Act (When)
+        TodoCreateResult result = todoService.createTodo(request);
+
+        // Assert (Then)
+        assertThat(result.getId()).isEqualTo(2001L);
+    }
+
+    @Test
+    void should_accept_when_descriptionExactlyAtLimit() {
+        // Arrange (Given)
+        LoginContext loginContext = new LoginContext();
+        loginContext.setTenantId(TENANT_ID);
+        loginContext.setUserId(USER_ID);
+        LoginContextHolder.set(loginContext);
+
+        when(todoMapper.insert(any(TodoDO.class))).thenAnswer(invocation -> {
+            TodoDO todoDO = invocation.getArgument(0);
+            todoDO.setId(2002L);
+            return 1;
+        });
+
+        TodoCreateRequest request = new TodoCreateRequest();
+        request.setTitle("准备周会材料");
+        request.setDescription("a".repeat(1000));
+
+        // Act (When)
+        TodoCreateResult result = todoService.createTodo(request);
+
+        // Assert (Then)
+        assertThat(result.getId()).isEqualTo(2002L);
+    }
+
+    @Test
     void should_throwNotLogin_when_loginContextMissing() {
         // Arrange (Given)
         TodoCreateRequest request = new TodoCreateRequest();

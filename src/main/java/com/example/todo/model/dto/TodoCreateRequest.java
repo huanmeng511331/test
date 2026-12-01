@@ -1,7 +1,6 @@
 package com.example.todo.model.dto;
 
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Size;
 
 /**
  * 新增待办事项请求对象
@@ -13,11 +12,9 @@ public class TodoCreateRequest {
 
     /** 事项名称 */
     @NotBlank(message = "事项名称不能为空")
-    @Size(max = 100, message = "事项名称长度超限")
     private String title;
 
     /** 事项描述 */
-    @Size(max = 1000, message = "事项描述长度超限")
     private String description;
 
     public String getTitle() {
