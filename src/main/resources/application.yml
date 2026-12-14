@@ -1,0 +1,38 @@
+server:
+  port: 8080
+  servlet:
+    encoding:
+      charset: UTF-8
+      force: true
+
+spring:
+  application:
+    name: todo-service
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    # 数据库账号密码由配置中心/密钥托管注入，禁止写入仓库
+    url: ${TODO_DB_URL:jdbc:mysql://127.0.0.1:3306/todo?useUnicode=true&characterEncoding=utf8mb4&serverTimezone=Asia/Shanghai&useSSL=true}
+    username: ${TODO_DB_USERNAME:}
+    password: ${TODO_DB_PASSWORD:}
+    hikari:
+      max-pool-size: 20
+      connection-timeout: 3000
+  jackson:
+    date-format: yyyy-MM-dd HH:mm:ss
+    time-zone: GMT+8
+
+mybatis:
+  mapper-locations: classpath:mapper/*.xml
+  configuration:
+    map-underscore-to-camel-case: true
+    jdbc-type-for-null: 'NULL'
+
+todo:
+  create:
+    # 应急开关：false 时创建接口返回 SYSTEM_002（功能维护中），秒级生效
+    enabled: ${TODO_CREATE_ENABLED:true}
+
+logging:
+  level:
+    root: info
+    com.dtazziboot.todo: info
