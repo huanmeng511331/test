@@ -3,7 +3,6 @@ package com.dtazziboot.todo.service.impl;
 import com.dtazziboot.todo.dao.entity.TodoRequestLogDO;
 import com.dtazziboot.todo.dao.mapper.TodoRequestLogMapper;
 import com.dtazziboot.todo.service.TodoRequestLogService;
-import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 
 /**
@@ -32,18 +31,14 @@ public class TodoRequestLogServiceImpl implements TodoRequestLogService {
     }
 
     @Override
-    public boolean register(Long tenantId, Long ownerId, String requestId, Long itemId) {
+    public void register(Long tenantId, Long ownerId, String requestId, Long itemId) {
         TodoRequestLogDO requestLog = new TodoRequestLogDO();
         requestLog.setTenantId(tenantId);
         requestLog.setOwnerId(ownerId);
         requestLog.setRequestId(requestId);
         requestLog.setItemId(itemId);
-        try {
-            todoRequestLogMapper.insert(requestLog);
-            return true;
-        } catch (DuplicateKeyException e) {
-            // 并发同幂等键：唯一键兜底，交由调用方回读历史结果
-            return false;
-        }
+        // 唯一键冲突不在此捕获：一旦捕获，当前事务已 rollback-only，
+        // 调用方无法在同一事务内回读
+        todoRequestLogMapper.insert(requestLog);
     }
 }

@@ -24,10 +24,12 @@
 
     <insert id="insert" parameterType="com.dtazziboot.todo.dao.entity.TodoItemDO"
             useGeneratedKeys="true" keyProperty="id" keyColumn="id">
-        INSERT INTO todo_item (tenant_id, owner_id, title, description, status, request_id, version, is_deleted)
+        INSERT INTO todo_item (tenant_id, owner_id, title, description, status, request_id, version, is_deleted,
+                               gmt_create, gmt_modified)
         VALUES (#{tenantId,jdbcType=BIGINT}, #{ownerId,jdbcType=BIGINT}, #{title,jdbcType=VARCHAR},
                 #{description,jdbcType=VARCHAR}, #{status,jdbcType=TINYINT}, #{requestId,jdbcType=VARCHAR},
-                #{version,jdbcType=INTEGER}, #{isDeleted,jdbcType=TINYINT})
+                #{version,jdbcType=INTEGER}, #{isDeleted,jdbcType=TINYINT},
+                #{gmtCreate,jdbcType=TIMESTAMP}, #{gmtModified,jdbcType=TIMESTAMP})
     </insert>
 
     <select id="selectByIdAndOwner" resultMap="TodoItemResultMap">

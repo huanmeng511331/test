@@ -16,16 +16,20 @@ import com.dtazziboot.todo.service.TodoRequestLogService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessException;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
+import java.time.LocalDateTime;
 import java.util.regex.Pattern;
 
 /**
  * 待办事项领域服务实现
  *
  * <p>事务边界：todo_item 与 todo_request_log 的写入在同一本地事务内，任一步失败整体回滚。
- * 并发控制：先查后插 + 唯一索引 {@code uk_todo_request_log_req} 兜底，冲突后以只读方式回读历史结果。</p>
+ * 并发控制：先查后插 + 唯一索引 {@code uk_todo_request_log_req} 兜底，
+ * 冲突后事务整体回滚，再以独立只读事务回读首次结果。</p>
  *
  * @author AiWork
  * @date 2026/12/14
@@ -38,21 +42,33 @@ public class TodoItemServiceImpl implements TodoItemService {
     /**
      * 幂等键字符白名单（R04）
      */
-    private static final Pattern REQUEST_ID_PATTERN = Pattern.compile("^[A-Za-z0-9_-]{1,64}$");
+    private static final Pattern REQUEST_ID_PATTERN =
+            Pattern.compile("^[A-Za-z0-9_-]{1," + TodoConst.REQUEST_ID_MAX_LEN + "}$");
 
     private final TodoItemMapper todoItemMapper;
 
     private final TodoRequestLogService todoRequestLogService;
 
     /**
+     * 独立事务模板：用于并发冲突回滚后的只读回读，避免在 rollback-only 事务内继续读写
+     */
+    private final TransactionTemplate readBackTemplate;
+
+    /**
      * 构造待办领域服务
      *
      * @param todoItemMapper        待办数据访问接口
      * @param todoRequestLogService 幂等支撑服务
+     * @param readBackTemplate      回读用事务模板（只读、独立事务）
      */
-    public TodoItemServiceImpl(TodoItemMapper todoItemMapper, TodoRequestLogService todoRequestLogService) {
+    public TodoItemServiceImpl(TodoItemMapper todoItemMapper,
+                               TodoRequestLogService todoRequestLogService,
+                               TransactionTemplate readBackTemplate) {
         this.todoItemMapper = todoItemMapper;
         this.todoRequestLogService = todoRequestLogService;
+        this.readBackTemplate = readBackTemplate;
+        this.readBackTemplate.setReadOnly(true);
+        this.readBackTemplate.setPropagationBehavior(TransactionTemplate.PROPAGATION_REQUIRES_NEW);
     }
 
     @Override
@@ -69,19 +85,23 @@ public class TodoItemServiceImpl implements TodoItemService {
 
         TodoItemDO existingItem = findExistingItem(tenantId, ownerId, requestId);
         if (existingItem != null) {
-            LOGGER.info("命中幂等, todoId:{}, ownerId:{}", existingItem.getId(), ownerId);
+            LOGGER.info("命中幂等, todoId:{}, ownerId:{}, traceId:{}",
+                    existingItem.getId(), ownerId, operator.traceId());
             return convertToVO(existingItem, Boolean.TRUE);
         }
 
         TodoItemDO newItem = buildNewItem(tenantId, ownerId, title, description, requestId);
         try {
             todoItemMapper.insert(newItem);
-            if (requestId != null && !todoRequestLogService.register(tenantId, ownerId, requestId, newItem.getId())) {
-                // 并发同幂等键：本轮事务已写入一条重复待办，需回滚后回读首次结果
-                throw new ConcurrentDuplicateException(newItem.getId());
+            if (requestId != null) {
+                todoRequestLogService.register(tenantId, ownerId, requestId, newItem.getId());
             }
-        } catch (ConcurrentDuplicateException e) {
-            throw e;
+        } catch (DuplicateKeyException e) {
+            // 并发同幂等键：本地事务整体回滚（不产生重复待办），
+            // 由外层捕获后回读首次结果
+            LOGGER.warn("幂等键并发冲突, 回滚本地事务, ownerId:{}, tenantId:{}, traceId:{}",
+                    ownerId, tenantId, operator.traceId());
+            throw new ConcurrentDuplicateException(newItem.getId(), e);
         } catch (DataAccessException e) {
             LOGGER.error("创建待办失败, ownerId:{}, tenantId:{}, traceId:{}",
                     ownerId, tenantId, operator.traceId(), e);
@@ -91,6 +111,16 @@ public class TodoItemServiceImpl implements TodoItemService {
         LOGGER.info("创建待办成功, todoId:{}, ownerId:{}, traceId:{}, cost:{}ms",
                 newItem.getId(), ownerId, operator.traceId(), System.currentTimeMillis() - startTime);
         return convertToVO(newItem, Boolean.FALSE);
+    }
+
+    @Override
+    public TodoItemVO createTodoItemWithConflictRetry(CreateTodoItemRequest request, OperatorContext operator) {
+        try {
+            return createTodoItem(request, operator);
+        } catch (ConcurrentDuplicateException e) {
+            // 本地事务已回滚，此处以独立只读事务回读首次创建结果
+            return readBackDuplicated(request, operator);
+        }
     }
 
     @Override
@@ -147,6 +177,53 @@ public class TodoItemServiceImpl implements TodoItemService {
             throw new BusinessException(ErrorCode.TODO_006);
         }
         return item;
+    }
+
+    /**
+     * 并发冲突回滚后，以独立只读事务回读首次创建结果
+     *
+     * <p>首次请求的事务可能尚未提交，回读允许短暂重试；
+     * 重试耗尽仍不可见时按创建失败处理，由客户端携带相同幂等键安全重试。</p>
+     *
+     * @param request  原始创建请求
+     * @param operator 操作人上下文
+     * @return 首次创建结果，duplicated=true
+     */
+    private TodoItemVO readBackDuplicated(CreateTodoItemRequest request, OperatorContext operator) {
+        String requestId = request == null ? null : request.getRequestId();
+        String normalizedRequestId = normalizeRequestId(requestId);
+        if (normalizedRequestId == null) {
+            // requestId 为空时不会产生唯一键冲突，防御性兜底
+            throw new BusinessException(ErrorCode.TODO_006);
+        }
+        Long tenantId = operator.tenantId();
+        Long ownerId = operator.userId();
+        for (int attempt = 1; attempt <= TodoConst.READ_BACK_MAX_ATTEMPTS; attempt++) {
+            TodoItemDO item = readBackTemplate.execute(status ->
+                    findExistingItem(tenantId, ownerId, normalizedRequestId));
+            if (item != null) {
+                LOGGER.info("并发冲突回读成功, todoId:{}, ownerId:{}, traceId:{}, attempt:{}",
+                        item.getId(), ownerId, operator.traceId(), attempt);
+                return convertToVO(item, Boolean.TRUE);
+            }
+            sleepQuietly(TodoConst.READ_BACK_INTERVAL_MILLIS);
+        }
+        LOGGER.error("并发冲突回读失败, requestId:{}, ownerId:{}, tenantId:{}, traceId:{}",
+                normalizedRequestId, ownerId, tenantId, operator.traceId());
+        throw new BusinessException(ErrorCode.TODO_006);
+    }
+
+    /**
+     * 回读间隔等待：保留中断标记，避免吞掉线程中断信号
+     *
+     * @param millis 等待毫秒数
+     */
+    private void sleepQuietly(long millis) {
+        try {
+            Thread.sleep(millis);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     /**
@@ -217,6 +294,10 @@ public class TodoItemServiceImpl implements TodoItemService {
         item.setRequestId(requestId == null ? "" : requestId);
         item.setVersion(TodoConst.DEFAULT_VERSION);
         item.setIsDeleted(DeletedEnum.NOT_DELETED.getCode());
+        // DDL 默认值不会回填到实体，服务端显式赋时间，保证创建响应 gmtCreate 非空
+        LocalDateTime now = LocalDateTime.now();
+        item.setGmtCreate(now);
+        item.setGmtModified(now);
         return item;
     }
 
@@ -246,8 +327,8 @@ public class TodoItemServiceImpl implements TodoItemService {
 
         private static final long serialVersionUID = 1L;
 
-        private ConcurrentDuplicateException(Long itemId) {
-            super("幂等键并发冲突, itemId:" + itemId);
+        private ConcurrentDuplicateException(Long itemId, Throwable cause) {
+            super("幂等键并发冲突, itemId:" + itemId, cause);
         }
     }
 }

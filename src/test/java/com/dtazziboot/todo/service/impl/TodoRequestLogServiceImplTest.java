@@ -11,6 +11,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DuplicateKeyException;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -72,16 +73,15 @@ class TodoRequestLogServiceImplTest {
     // ==================== register 测试 ====================
 
     @Test
-    void should_returnTrue_when_registerSuccess() {
+    void should_registerRequestLog_when_registerSuccess() {
         // Arrange
         when(todoRequestLogMapper.insert(any(TodoRequestLogDO.class))).thenReturn(1);
         ArgumentCaptor<TodoRequestLogDO> captor = ArgumentCaptor.forClass(TodoRequestLogDO.class);
 
         // Act
-        boolean registered = todoRequestLogService.register(TENANT_ID, OWNER_ID, REQUEST_ID, ITEM_ID);
+        todoRequestLogService.register(TENANT_ID, OWNER_ID, REQUEST_ID, ITEM_ID);
 
         // Assert
-        assertThat(registered).isTrue();
         verify(todoRequestLogMapper).insert(captor.capture());
         assertThat(captor.getValue().getTenantId()).isEqualTo(TENANT_ID);
         assertThat(captor.getValue().getOwnerId()).isEqualTo(OWNER_ID);
@@ -90,15 +90,14 @@ class TodoRequestLogServiceImplTest {
     }
 
     @Test
-    void should_returnFalse_when_uniqueKeyConflict() {
+    void should_propagateException_when_uniqueKeyConflict() {
         // Arrange
         when(todoRequestLogMapper.insert(any(TodoRequestLogDO.class)))
                 .thenThrow(new DuplicateKeyException("uk_todo_request_log_req"));
 
-        // Act
-        boolean registered = todoRequestLogService.register(TENANT_ID, OWNER_ID, REQUEST_ID, ITEM_ID);
-
-        // Assert
-        assertThat(registered).as("唯一键冲突应返回 false 交由调用方回读").isFalse();
+        // Act & Assert - 冲突必须向上抛出，由调用方回滚后以独立事务回读
+        assertThatThrownBy(() -> todoRequestLogService.register(TENANT_ID, OWNER_ID, REQUEST_ID, ITEM_ID))
+                .as("唯一键冲突不可在此吞掉，否则当前事务已 rollback-only")
+                .isInstanceOf(DuplicateKeyException.class);
     }
 }

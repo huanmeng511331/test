@@ -48,6 +48,26 @@ public final class TodoConst {
      */
     public static final String CREATE_ENABLED_KEY = "todo.create.enabled";
 
+    /**
+     * 创建接口路径后缀，用于异常处理器按接口语义选择错误码
+     */
+    public static final String CREATE_PATH_SUFFIX = "/openapi/todo/item/create";
+
+    /**
+     * 并发冲突回读最大尝试次数
+     */
+    public static final int READ_BACK_MAX_ATTEMPTS = 3;
+
+    /**
+     * 并发冲突回读重试间隔（毫秒）
+     */
+    public static final long READ_BACK_INTERVAL_MILLIS = 50L;
+
+    /**
+     * 链路 ID 缺失时的占位符
+     */
+    public static final String UNKNOWN_TRACE_ID = "unknown";
+
     private TodoConst() {
         throw new IllegalStateException("常量类不允许实例化");
     }

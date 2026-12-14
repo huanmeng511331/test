@@ -1,5 +1,6 @@
 package com.dtazziboot.todo.api.request;
 
+import com.dtazziboot.todo.common.constant.TodoConst;
 import jakarta.validation.constraints.Size;
 
 /**
@@ -15,19 +16,19 @@ public class CreateTodoItemRequest {
     /**
      * 事项名称，必填，去首尾空格后 1~128 字符
      */
-    @Size(max = 128, message = "事项名称不能超过128个字符")
+    @Size(max = TodoConst.TITLE_MAX_LEN, message = "事项名称不能超过128个字符")
     private String title;
 
     /**
      * 事项描述，选填，≤1024 字符
      */
-    @Size(max = 1024, message = "事项描述不能超过1024个字符")
+    @Size(max = TodoConst.DESC_MAX_LEN, message = "事项描述不能超过1024个字符")
     private String description;
 
     /**
      * 幂等键，选填，≤64 字符，仅含字母/数字/-/_
      */
-    @Size(max = 64, message = "requestId不能超过64个字符")
+    @Size(max = TodoConst.REQUEST_ID_MAX_LEN, message = "requestId不能超过64个字符")
     private String requestId;
 
     public String getTitle() {

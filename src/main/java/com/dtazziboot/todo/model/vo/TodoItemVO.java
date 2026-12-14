@@ -1,5 +1,7 @@
 package com.dtazziboot.todo.model.vo;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+
 import java.time.LocalDateTime;
 
 /**
@@ -33,6 +35,7 @@ public class TodoItemVO {
     /**
      * 是否命中幂等（仅创建接口返回，查询接口为 null 不输出）
      */
+    @JsonInclude(JsonInclude.Include.ALWAYS)
     private Boolean duplicated;
 
     /**
