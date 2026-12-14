@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.dtazziboot.todo.dao.mapper.TodoRequestLogMapper">
+
+    <resultMap id="TodoRequestLogResultMap" type="com.dtazziboot.todo.dao.entity.TodoRequestLogDO">
+        <id column="id" property="id" jdbcType="BIGINT"/>
+        <result column="tenant_id" property="tenantId" jdbcType="BIGINT"/>
+        <result column="owner_id" property="ownerId" jdbcType="BIGINT"/>
+        <result column="request_id" property="requestId" jdbcType="VARCHAR"/>
+        <result column="item_id" property="itemId" jdbcType="BIGINT"/>
+        <result column="gmt_create" property="gmtCreate" jdbcType="TIMESTAMP"/>
+        <result column="gmt_modified" property="gmtModified" jdbcType="TIMESTAMP"/>
+    </resultMap>
+
+    <insert id="insert" parameterType="com.dtazziboot.todo.dao.entity.TodoRequestLogDO"
+            useGeneratedKeys="true" keyProperty="id" keyColumn="id">
+        INSERT INTO todo_request_log (tenant_id, owner_id, request_id, item_id)
+        VALUES (#{tenantId,jdbcType=BIGINT}, #{ownerId,jdbcType=BIGINT},
+                #{requestId,jdbcType=VARCHAR}, #{itemId,jdbcType=BIGINT})
+    </insert>
+
+    <select id="selectByRequestId" resultMap="TodoRequestLogResultMap">
+        SELECT id, tenant_id, owner_id, request_id, item_id, gmt_create, gmt_modified
+        FROM todo_request_log
+        WHERE tenant_id = #{tenantId,jdbcType=BIGINT}
+          AND owner_id = #{ownerId,jdbcType=BIGINT}
+          AND request_id = #{requestId,jdbcType=VARCHAR}
+        LIMIT 1
+    </select>
+
+</mapper>
