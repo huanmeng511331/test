@@ -261,16 +261,16 @@ L31|	}
 
 ### P0
 
-- [ ] **P0** `go.mod:1-3` / `cmd/server/mysql_driver.go:1-5` / `cmd/server/main.go:52-68` — 将 `github.com/go-sql-driver/mysql` 加入 `go.mod` 并去掉 `//go:build mysql` 限制（或以默认构建标签始终注册驱动），确保配置 `TODO_DB_DSN` 时能正常连接 MySQL 并持久化到 `todo_item`；同时将内存仓储改为显式开启（如 `TODO_REPO=memory`）而非缺省静默降级。
+- [x] **P0**（已修复） `go.mod:1-3` / `cmd/server/mysql_driver.go:1-5` / `cmd/server/main.go:52-68` — 将 `github.com/go-sql-driver/mysql` 加入 `go.mod` 并去掉 `//go:build mysql` 限制（或以默认构建标签始终注册驱动），确保配置 `TODO_DB_DSN` 时能正常连接 MySQL 并持久化到 `todo_item`；同时将内存仓储改为显式开启（如 `TODO_REPO=memory`）而非缺省静默降级。
 
 ### P1
 
-- [ ] **P1** `internal/todo/identity.go:24-38` — 增加对登录态来源的可信校验（网关签名/统一登录态 Token 校验），拒绝客户端直接伪造 `X-Login-User`/`X-Tenant-Id`，并对 `creatorID` 使用字符数校验。
+- [x] **P1**（已修复） `internal/todo/identity.go:24-38` — 增加对登录态来源的可信校验（网关签名/统一登录态 Token 校验），拒绝客户端直接伪造 `X-Login-User`/`X-Tenant-Id`，并对 `creatorID` 使用字符数校验。
 
 ### P2（可选）
 
-- [ ] **P2** `cmd/server/main.go:28-30` — 将 `todo.create.enabled` 接入配置动态刷新，并按 §7.2 补齐租户尾号/白名单灰度开关。
-- [ ] **P2** `internal/todo/controller.go:45-83` — 补充请求级 traceId、调用量/成功率/耗时埋点日志，并采用先编码缓冲再写响应。
-- [ ] **P2** `internal/todo/repository.go:81-87` — 内存仓储增加 `ctx.Err()` 检查。
-- [ ] **P2** `internal/todo/service.go:80-85` — 持久化失败日志补充堆栈（`%+v`/`runtime`）与 traceId。
-- [ ] **P2** `internal/todo/service_test.go:81-83` — 修正恒真断言，校验成功场景落库 `ItemDesc` 一致；补充 MySQL 仓储装配/事务路径测试。
+- [x] **P2**（已修复） `cmd/server/main.go:28-30` — 将 `todo.create.enabled` 接入配置动态刷新，并按 §7.2 补齐租户尾号/白名单灰度开关。
+- [x] **P2**（已修复） `internal/todo/controller.go:45-83` — 补充请求级 traceId、调用量/成功率/耗时埋点日志，并采用先编码缓冲再写响应。
+- [x] **P2**（已修复） `internal/todo/repository.go:81-87` — 内存仓储增加 `ctx.Err()` 检查。
+- [x] **P2**（已修复） `internal/todo/service.go:80-85` — 持久化失败日志补充堆栈（`%+v`/`runtime`）与 traceId。
+- [x] **P2**（已修复） `internal/todo/service_test.go:81-83` — 修正恒真断言，校验成功场景落库 `ItemDesc` 一致；补充 MySQL 仓储装配/事务路径测试。

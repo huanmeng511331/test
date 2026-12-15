@@ -17,6 +17,8 @@ const (
 	dsnEnvKey    = "TODO_DB_DSN"
 	addrEnvKey   = "TODO_ADDR"
 	enableSwitch = "TODO_CREATE_ENABLED"
+	repoEnvKey   = "TODO_REPO"
+	repoMemory   = "memory"
 )
 
 func main() {
@@ -50,10 +52,13 @@ func main() {
 }
 
 func buildRepository() (todo.TodoItemRepository, func(), error) {
+	if os.Getenv(repoEnvKey) == repoMemory {
+		log.Printf("%s=%s, use in-memory repository", repoEnvKey, repoMemory)
+		return todo.NewMemoryTodoItemRepository(), func() {}, nil
+	}
 	dsn := os.Getenv(dsnEnvKey)
 	if dsn == "" {
-		log.Printf("%s not set, use in-memory repository", dsnEnvKey)
-		return todo.NewMemoryTodoItemRepository(), func() {}, nil
+		return nil, nil, errors.New("TODO_DB_DSN is required unless TODO_REPO=memory")
 	}
 	db, err := sql.Open("mysql", dsn)
 	if err != nil {

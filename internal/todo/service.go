@@ -79,8 +79,8 @@ func (s *TodoItemServiceImpl) CreateTodoItem(ctx context.Context, req CreateTodo
 	}
 	id, err := s.repo.InsertWithTransaction(ctx, entity)
 	if err != nil {
-		log.Printf("create todo_item failed tenant=%d creator=%s err=%v",
-			identity.TenantID, identity.CreatorID, err)
+		log.Printf("create todo_item failed traceId=%s tenant=%d creator=%s err=%+v",
+			TraceIDFromContext(ctx), identity.TenantID, identity.CreatorID, err)
 		return CreateTodoItemResult{}, NewBizError(CodeTodo006, MsgTodo006)
 	}
 	return CreateTodoItemResult{

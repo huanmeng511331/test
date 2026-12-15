@@ -79,7 +79,10 @@ func TestTodoItemServiceImpl_CreateTodoItem(t *testing.T) {
 					t.Errorf("gmtCreate = %q", result.GmtCreate)
 				}
 				if utf8.RuneCountInString(tt.itemDesc) > MaxItemDescLen {
-					t.Errorf("desc should be rejected")
+					t.Fatalf("test case desc exceeds limit unexpectedly")
+				}
+				if len(repo.inserted) != 1 || repo.inserted[0].ItemDesc != tt.itemDesc {
+					t.Errorf("inserted desc = %q, want %q", repo.inserted[0].ItemDesc, tt.itemDesc)
 				}
 			} else {
 				var bizErr *BizError

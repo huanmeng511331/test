@@ -78,7 +78,10 @@ func NewMemoryTodoItemRepository() *MemoryTodoItemRepository {
 }
 
 // InsertWithTransaction 写入一条待办事项并返回自增主键。
-func (r *MemoryTodoItemRepository) InsertWithTransaction(_ context.Context, entity TodoItem) (int64, error) {
+func (r *MemoryTodoItemRepository) InsertWithTransaction(ctx context.Context, entity TodoItem) (int64, error) {
+	if err := ctx.Err(); err != nil {
+		return 0, fmt.Errorf("insert todo_item: %w", err)
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	entity.ID = r.nextID
