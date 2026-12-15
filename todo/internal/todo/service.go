@@ -16,12 +16,29 @@ type TodoService interface {
 type todoServiceImpl struct {
 	repo     TodoRepository
 	identity IdentityProvider
+	metrics  Metrics
 	now      func() time.Time
 }
 
+// ServiceOption 待办事项业务服务可选配置。
+type ServiceOption func(*todoServiceImpl)
+
+// WithServiceMetrics 注入服务层指标埋点。
+func WithServiceMetrics(metrics Metrics) ServiceOption {
+	return func(s *todoServiceImpl) {
+		if metrics != nil {
+			s.metrics = metrics
+		}
+	}
+}
+
 // NewTodoService 创建待办事项业务服务实现。
-func NewTodoService(repo TodoRepository, identity IdentityProvider) TodoService {
-	return &todoServiceImpl{repo: repo, identity: identity, now: time.Now}
+func NewTodoService(repo TodoRepository, identity IdentityProvider, opts ...ServiceOption) TodoService {
+	s := &todoServiceImpl{repo: repo, identity: identity, metrics: NoopMetrics{}, now: time.Now}
+	for _, opt := range opts {
+		opt(s)
+	}
+	return s
 }
 
 // CreateTodo 校验入参、填充归属与默认值后持久化待办事项。
@@ -58,13 +75,18 @@ func (s *todoServiceImpl) CreateTodo(ctx context.Context, req CreateTodoRequest)
 		GmtCreate:   now,
 		GmtModified: now,
 	}
-	id, err := s.repo.Insert(ctx, item)
+	writeCtx, cancel := context.WithTimeout(ctx, DBWriteTimeout)
+	defer cancel()
+	writeStart := time.Now()
+	id, err := s.repo.Insert(writeCtx, item)
+	s.metrics.ObserveDBWrite(time.Since(writeStart))
 	if err != nil {
 		return CreateTodoResult{}, fmt.Errorf("insert todo item: %w", err)
 	}
 	if id <= 0 {
 		return CreateTodoResult{}, fmt.Errorf("insert todo item: invalid generated id %d", id)
 	}
+	s.metrics.IncTenantCreate(identity.TenantID)
 	return CreateTodoResult{
 		ID:          id,
 		Title:       title,

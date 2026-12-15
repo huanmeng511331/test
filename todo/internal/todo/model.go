@@ -14,6 +14,7 @@ const (
 	CodeInvalidRequest     = "TODO_004"
 	CodeRequestIDTooLong   = "TODO_005"
 	CodeIdentityMissing    = "TODO_006"
+	CodeMethodNotAllowed   = "TODO_405"
 	CodeInternalError      = "TODO_500"
 	CodeServiceUnavailable = "TODO_503"
 )
@@ -44,6 +45,9 @@ const (
 	Deleted              = 1
 	MaxBodyBytes         = 64 << 10
 	TimeLayout           = "2006-01-02 15:04:05"
+	DBWriteTimeout       = time.Second
+	HealthCheckTimeout   = time.Second
+	ShutdownTimeout      = 10 * time.Second
 )
 
 // CreateTodoRequest 新增待办接口入参。
@@ -132,6 +136,11 @@ func ErrRequestIDTooLong() *AppError {
 // ErrIdentityMissing 未获取到有效用户身份。
 func ErrIdentityMissing() *AppError {
 	return &AppError{Code: CodeIdentityMissing, Msg: msgIdentityMissing, HTTPStatus: http.StatusUnauthorized}
+}
+
+// ErrMethodNotAllowed 请求方法不支持。
+func ErrMethodNotAllowed() *AppError {
+	return &AppError{Code: CodeMethodNotAllowed, Msg: msgMethodNotAllowed, HTTPStatus: http.StatusMethodNotAllowed}
 }
 
 // ErrInternal 系统内部错误。
