@@ -1,0 +1,26 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: todo-app
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: ${TODO_DB_URL:jdbc:mysql://127.0.0.1:3306/todo?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai}
+    username: ${TODO_DB_USERNAME:todo}
+    password: ${TODO_DB_PASSWORD:}
+
+mybatis:
+  mapper-locations: classpath*:mapper/**/*.xml
+  type-aliases-package: com.dtazziboot.todo.model.entity
+  configuration:
+    map-underscore-to-camel-case: false
+
+todo:
+  create:
+    # 功能开关：异常时置为 false 关闭新增入口，返回维护提示
+    enabled: ${TODO_CREATE_ENABLED:true}
+    # 内容短窗防重窗口（秒）
+    dedup-window-seconds: 5
+    # 网关透传身份请求头的 HMAC 签名密钥，通过环境变量注入，禁止明文入仓
+    gateway-signature-secret: ${TODO_GATEWAY_SIGNATURE_SECRET:}
