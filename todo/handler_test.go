@@ -44,7 +44,8 @@ func TestHandleCreate_Success(t *testing.T) {
 		t.Fatalf("unexpected response: %+v", resp)
 	}
 	data, _ := resp.Data.(map[string]any)
-	if data["itemName"] != "整理周会纪要" || data["status"].(float64) != 0 {
+	statusVal, ok := data["status"].(float64)
+	if !ok || data["itemName"] != "整理周会纪要" || statusVal != 0 {
 		t.Fatalf("unexpected data: %v", data)
 	}
 }
@@ -60,8 +61,8 @@ func TestHandleCreate_Errors(t *testing.T) {
 	}{
 		{"no login", `{"itemName":"n","clientRequestId":"r1"}`, "", true, http.StatusUnauthorized, CodeNoLoginUser},
 		{"empty name", `{"itemName":"  ","clientRequestId":"r1"}`, "u1", true, http.StatusBadRequest, CodeNameEmpty},
-		{"bad json", `not-json`, "u1", true, http.StatusBadRequest, CodeInvalidReqID},
-		{"unknown field", `{"itemName":"n","clientRequestId":"r1","userId":"evil"}`, "u1", true, http.StatusBadRequest, CodeInvalidReqID},
+		{"bad json", `not-json`, "u1", true, http.StatusBadRequest, CodeInvalidParam},
+		{"unknown field", `{"itemName":"n","clientRequestId":"r1","userId":"evil"}`, "u1", true, http.StatusBadRequest, CodeInvalidParam},
 		{"feature disabled", `{"itemName":"n","clientRequestId":"r1"}`, "u1", false, http.StatusServiceUnavailable, CodeFeatureDisabled},
 	}
 	for _, tc := range cases {
@@ -87,6 +88,35 @@ func TestHandleCreate_WrongMethod(t *testing.T) {
 	mux.ServeHTTP(rec, req)
 	if rec.Code != http.StatusMethodNotAllowed {
 		t.Fatalf("want 405, got %d", rec.Code)
+	}
+	var resp Response
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil || resp.Code != CodeInvalidParam {
+		t.Fatalf("want code %s, got %s err=%v", CodeInvalidParam, resp.Code, err)
+	}
+}
+
+func TestRequireGatewaySecret(t *testing.T) {
+	mux := http.NewServeMux()
+	newTestHandler(&fakeRepo{}, true).RegisterRoutes(mux)
+	gw := RequireGatewaySecret("s3cret", nil, mux)
+
+	req := httptest.NewRequest(http.MethodPost, "/api/todo/create",
+		strings.NewReader(`{"itemName":"n","clientRequestId":"r1"}`))
+	req.Header.Set("X-User-Id", "u1")
+	rec := httptest.NewRecorder()
+	gw.ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("missing secret should be rejected, got %d", rec.Code)
+	}
+
+	req2 := httptest.NewRequest(http.MethodPost, "/api/todo/create",
+		strings.NewReader(`{"itemName":"n","clientRequestId":"r1"}`))
+	req2.Header.Set("X-User-Id", "u1")
+	req2.Header.Set(GatewaySecretHeader, "s3cret")
+	rec2 := httptest.NewRecorder()
+	gw.ServeHTTP(rec2, req2)
+	if rec2.Code != http.StatusOK {
+		t.Fatalf("valid secret should pass, got %d body=%s", rec2.Code, rec2.Body.String())
 	}
 }
 

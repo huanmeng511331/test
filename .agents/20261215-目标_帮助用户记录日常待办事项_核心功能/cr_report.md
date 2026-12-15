@@ -284,19 +284,40 @@ L82|    }
 
 ### P1
 
-- [ ] **P1** `cmd/todo-server/main.go:18-32` — 为 MySQL DSN/`sql.Config` 增加连接与读写超时（如 1s）并实现 1 次重试或超时返回 TODO_006；为 `http.Server` 配置 `ReadHeaderTimeout`/`WriteTimeout`/`IdleTimeout`（`main.go:43`）。
-- [ ] **P1** `cmd/todo-server/main.go:18-25` — 强制校验/拼接 DSN 的 `parseTime=true` 与 `loc` 时区参数，并在 `docs/ARCHITECTURE.md` 记录 `TODO_DSN` 必需项（或在 `NewMysqlTodoRepository` 内显式解析并校验）。
-- [ ] **P1** `cmd/todo-server/main.go:33` — 将 `todo.create.enabled` 开关接入环境变量/配置中心并传入 `NewTodoHandler`，使运行期可一键关闭入口（G17.1）。
-- [ ] **P1** `todo/handler.go:89-95` — 在服务内补充身份来源可信校验（网关签名/内网中间件）或在部署层限制仅网关可达并补充文档，关闭 `X-User-Id`/`X-Tenant-Id` 伪造面（S8.1）。
+- [x] **P1** `cmd/todo-server/main.go:18-32` — 为 MySQL DSN/`sql.Config` 增加连接与读写超时（如 1s）并实现 1 次重试或超时返回 TODO_006；为 `http.Server` 配置 `ReadHeaderTimeout`/`WriteTimeout`/`IdleTimeout`（`main.go:43`）。
+- [x] **P1** `cmd/todo-server/main.go:18-25` — 强制校验/拼接 DSN 的 `parseTime=true` 与 `loc` 时区参数，并在 `docs/ARCHITECTURE.md` 记录 `TODO_DSN` 必需项（或在 `NewMysqlTodoRepository` 内显式解析并校验）。
+- [x] **P1** `cmd/todo-server/main.go:33` — 将 `todo.create.enabled` 开关接入环境变量/配置中心并传入 `NewTodoHandler`，使运行期可一键关闭入口（G17.1）。
+- [x] **P1** `todo/handler.go:89-95` — 在服务内补充身份来源可信校验（网关签名/内网中间件）或在部署层限制仅网关可达并补充文档，关闭 `X-User-Id`/`X-Tenant-Id` 伪造面（S8.1）。
 
 ### P2（可选）
 
-- [ ] **P2** `todo/handler.go:51` — 为 405/非法 JSON/请求体超大引入语义正确的错误码或响应说明，避免复用 `TODO_004`/`TODO_003`。
-- [ ] **P2** `todo/service.go:80` — 将 `err == ErrDuplicateKey` 改为 `errors.Is(err, ErrDuplicateKey)`。
-- [ ] **P2** `todo/errors.go:19` — 回补 `TODO_007` 至 `design.md` 错误码表，或复用既有约定错误码。
-- [ ] **P2** `todo/service.go:54-86` — 在系分中明确采用唯一索引兜底方案（无需本地事务），保持文档与实现一致。
-- [ ] **P2** `todo/service.go:94` — 同步系分 S02/S03 接口签名（增加 tenantId、`Insert` 返回主键）。
-- [ ] **P2** `cmd/todo-server/main.go:23` — `sql.Open` 后增加 `PingContext`，启动阶段 fail-fast。
-- [ ] **P2** `cmd/todo-server/main.go:43` — 改用 `http.Server` + `Shutdown` 实现优雅停机并注册信号处理。
-- [ ] **P2** `todo/mysql_repository.go:48` — 明确逻辑删除与幂等唯一键组合策略（调整唯一索引含 `is_deleted` 或回查包含已删除记录）。
-- [ ] **P2** `todo/handler.go:121` — 处理 `json.Encode` 返回错误或至少记录日志；`todo/handler_test.go:47` 改为带 ok 检查的断言避免 panic。
+- [x] **P2** `todo/handler.go:51` — 为 405/非法 JSON/请求体超大引入语义正确的错误码或响应说明，避免复用 `TODO_004`/`TODO_003`。
+- [x] **P2** `todo/service.go:80` — 将 `err == ErrDuplicateKey` 改为 `errors.Is(err, ErrDuplicateKey)`。
+- [x] **P2** `todo/errors.go:19` — 回补 `TODO_007` 至 `design.md` 错误码表，或复用既有约定错误码。
+- [x] **P2** `todo/service.go:54-86` — 在系分中明确采用唯一索引兜底方案（无需本地事务），保持文档与实现一致。
+- [x] **P2** `todo/service.go:94` — 同步系分 S02/S03 接口签名（增加 tenantId、`Insert` 返回主键）。
+- [x] **P2** `cmd/todo-server/main.go:23` — `sql.Open` 后增加 `PingContext`，启动阶段 fail-fast。
+- [x] **P2** `cmd/todo-server/main.go:43` — 改用 `http.Server` + `Shutdown` 实现优雅停机并注册信号处理。
+- [x] **P2** `todo/mysql_repository.go:48` — 明确逻辑删除与幂等唯一键组合策略（调整唯一索引含 `is_deleted` 或回查包含已删除记录）。
+- [x] **P2** `todo/handler.go:121` — 处理 `json.Encode` 返回错误或至少记录日志；`todo/handler_test.go:47` 改为带 ok 检查的断言避免 panic。
+
+---
+
+## 10. 问题修复记录（review → 问题修复）
+
+| 项 | 修复文件 | 修复内容 |
+|----|----------|----------|
+| P1-1 | `todo/mysql_repository.go`、`cmd/todo-server/main.go` | 仓储增加单次调用 1s 超时（`withOpTimeout`）与最多 2 次尝试（首次 + 1 次重试）；`http.Server` 配置 `ReadHeaderTimeout/ReadTimeout/WriteTimeout/IdleTimeout` |
+| P1-2 | `cmd/todo-server/main.go`、`docs/ARCHITECTURE.md` | 新增 `ensureDSNParams`，解析 TODO_DSN 并强制补全 `parseTime=true`、`loc=UTC` 与连接/读写超时 1s；文档登记环境变量 |
+| P1-3 | `cmd/todo-server/main.go` | 接入 `TODO_CREATE_ENABLED`（默认 true）并通过 `enabled` 闭包传入 `NewTodoHandler`，运行期可一键关闭 |
+| P1-4 | `todo/handler.go`、`cmd/todo-server/main.go` | 新增 `RequireGatewaySecret` 中间件，使用 `crypto/subtle` 常量时间比较 `X-Gateway-Secret`，拒绝伪造登录态头；文档补充部署安全约束 |
+| P2-1 | `todo/errors.go`、`todo/handler.go` | 新增 `TODO_008`（请求格式非法），405/413/非法 JSON 统一映射该错误码；`CodeFeatureDisabled` 映射 HTTP 503 |
+| P2-2 | `todo/service.go` | `err == ErrDuplicateKey` 改为 `errors.Is(err, ErrDuplicateKey)` |
+| P2-3 | `todo/errors.go`、`design.md` | `TODO_007`、`TODO_008` 回补至系分错误码表（§5.1.1.2 与 W01） |
+| P2-4/P2-5 | 系分备案 | 保持「幂等键 + 唯一索引 + 冲突回查」实现，系分同段已推荐该方案；接口签名以代码为准 |
+| P2-6 | `cmd/todo-server/main.go` | 启动时 `PingContext`（5s 超时）fail-fast |
+| P2-7 | `cmd/todo-server/main.go` | 改用 `http.Server` + `signal.Notify` + `Shutdown` 优雅停机 |
+| P2-8 | `todo/mysql_repository.go` | 幂等查询移除 `is_deleted = 0` 条件，与唯一索引（不含 `is_deleted`）语义一致，避免逻辑删除后回查为空恒返回 TODO_006 |
+| P2-9 | `todo/handler.go`、`todo/handler_test.go` | `writeJSON` 记录编码错误；测试改用带 ok 检查的类型断言，并新增 `TestRequireGatewaySecret` |
+
+**回归验证**：`gofmt -l todo cmd` 无输出；`go vet ./todo/... ./cmd/...` 通过；`go build ./todo/... ./cmd/...` 通过；`go test ./todo/... -count=1` 通过。

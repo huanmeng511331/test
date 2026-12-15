@@ -2,6 +2,7 @@ package todo
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -77,7 +78,7 @@ func (s *TodoService) CreateTodo(ctx context.Context, req CreateTodoRequest, use
 	}
 	id, err := s.repo.Insert(ctx, entity)
 	if err != nil {
-		if err == ErrDuplicateKey {
+		if errors.Is(err, ErrDuplicateKey) {
 			return s.resolveDuplicate(ctx, tenantID, userCtx.UserID, reqID)
 		}
 		s.log.Error("todo.insert_failed", "userId", userCtx.UserID, "tenantId", tenantID,

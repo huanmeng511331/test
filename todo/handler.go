@@ -1,6 +1,7 @@
 package todo
 
 import (
+	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -10,6 +11,9 @@ import (
 
 // 最小请求体限制，防止超大请求体进入业务逻辑。
 const maxBodyBytes = 64 * 1024
+
+// GatewaySecretHeader 网关共享密钥请求头，用于校验请求来源可信（系分 6.4.2.3）。
+const GatewaySecretHeader = "X-Gateway-Secret"
 
 // Response 通用响应结构：{code, msg, data}，对应系分 5.1.1.2。
 type Response struct {
@@ -48,7 +52,7 @@ func (h *TodoHandler) RegisterRoutes(mux *http.ServeMux) {
 // handleCreate 处理 W01 新增待办事项。
 func (h *TodoHandler) handleCreate(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		writeJSON(w, http.StatusMethodNotAllowed, Response{Code: CodeInvalidReqID, Msg: "method not allowed"})
+		writeJSON(w, http.StatusMethodNotAllowed, Response{Code: CodeInvalidParam, Msg: "请求方法不支持"})
 		return
 	}
 	if !h.enabled() {
@@ -71,10 +75,10 @@ func (h *TodoHandler) handleCreate(w http.ResponseWriter, r *http.Request) {
 	if err := decoder.Decode(&req); err != nil {
 		var maxErr *http.MaxBytesError
 		if errors.As(err, &maxErr) {
-			writeBizError(w, NewBizError(CodeDescTooLong, "请求体超出大小限制", err), h.log)
+			writeJSON(w, http.StatusRequestEntityTooLarge, Response{Code: CodeInvalidParam, Msg: "请求体超出大小限制"})
 			return
 		}
-		writeBizError(w, NewBizError(CodeInvalidReqID, "请求体格式非法", err), h.log)
+		writeBizError(w, NewBizError(CodeInvalidParam, "请求体格式非法", err), h.log)
 		return
 	}
 
@@ -94,12 +98,30 @@ func FromRequest(r *http.Request) UserContext {
 	}
 }
 
+// RequireGatewaySecret 校验请求来自可信网关，防止直连伪造 X-User-Id / X-Tenant-Id（评审 P1-4 / S8.1）。
+func RequireGatewaySecret(secret string, logger *slog.Logger, next http.Handler) http.Handler {
+	if logger == nil {
+		logger = slog.Default()
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		provided := r.Header.Get(GatewaySecretHeader)
+		if secret == "" || subtle.ConstantTimeCompare([]byte(provided), []byte(secret)) != 1 {
+			logger.Warn("todo.gateway_secret_rejected", "path", r.URL.Path)
+			writeJSON(w, http.StatusUnauthorized, Response{Code: CodeNoLoginUser, Msg: "未获取到登录用户信息"})
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 func writeBizError(w http.ResponseWriter, err error, logger *slog.Logger) {
 	if bizErr, ok := AsBizError(err); ok {
 		status := http.StatusBadRequest
 		switch bizErr.Code {
 		case CodeNoLoginUser:
 			status = http.StatusUnauthorized
+		case CodeFeatureDisabled:
+			status = http.StatusServiceUnavailable
 		case CodeWriteFailed:
 			status = http.StatusInternalServerError
 		}
@@ -118,5 +140,7 @@ func writeBizError(w http.ResponseWriter, err error, logger *slog.Logger) {
 func writeJSON(w http.ResponseWriter, status int, resp Response) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(resp)
+	if err := json.NewEncoder(w).Encode(resp); err != nil {
+		slog.Error("todo.write_response_failed", "err", err)
+	}
 }

@@ -15,6 +15,7 @@ const (
 	CodeNoLoginUser     = "TODO_005"
 	CodeWriteFailed     = "TODO_006"
 	CodeFeatureDisabled = "TODO_007"
+	CodeInvalidParam    = "TODO_008"
 )
 
 // BizError 带错误码的业务异常。
