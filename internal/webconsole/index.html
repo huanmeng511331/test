@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>新增待办事项</title>
+  <style>
+    body { margin: 0; background: #f5f6f7; color: #1f2329; font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+    main { max-width: 480px; margin: 48px auto; padding: 24px; background: #fff; border-radius: 8px; box-shadow: 0 1px 4px rgba(0, 0, 0, .08); }
+    h1 { font-size: 20px; margin: 0 0 8px; }
+    p.tip { font-size: 12px; color: #86909c; margin: 0 0 16px; }
+    label { display: block; font-size: 13px; color: #4e5969; margin: 16px 0 6px; }
+    input, textarea { width: 100%; box-sizing: border-box; border: 1px solid #d0d3d9; border-radius: 6px; padding: 8px 10px; font: inherit; }
+    input:focus, textarea:focus { outline: none; border-color: #1652f0; }
+    textarea { min-height: 96px; resize: vertical; }
+    button { margin-top: 20px; width: 100%; padding: 10px 0; border: 0; border-radius: 6px; background: #1652f0; color: #fff; font-size: 15px; cursor: pointer; }
+    button:disabled { background: #94bfff; cursor: not-allowed; }
+    #result { margin: 16px 0 0; font-size: 14px; min-height: 20px; word-break: break-all; }
+    #result.ok { color: #00b42a; }
+    #result.err { color: #f53f3f; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>新增待办事项</h1>
+  <p class="tip">提交后保存为一条待办记录（本期仅提供创建能力）。</p>
+  <!-- 提交调用 oneapi 接口 POST /api/todo/item（系分 W01）；登录态依赖内部网关注入 -->
+  <form id="todo-form" novalidate>
+    <label for="title">事项名称（必填，1~128 字符）</label>
+    <input id="title" name="title" maxlength="128" autocomplete="off" required>
+    <label for="description">描述（选填，不超过 2048 字符）</label>
+    <textarea id="description" name="description" maxlength="2048"></textarea>
+    <button id="submit-btn" type="submit">保存</button>
+  </form>
+  <p id="result" role="status" aria-live="polite"></p>
+</main>
+<script>
+(function () {
+  'use strict';
+  var form = document.getElementById('todo-form');
+  var button = document.getElementById('submit-btn');
+  var result = document.getElementById('result');
+
+  function show(text, ok) {
+    result.textContent = text;
+    result.className = ok ? 'ok' : 'err';
+  }
+
+  form.addEventListener('submit', function (event) {
+    event.preventDefault();
+    var title = document.getElementById('title').value.trim();
+    var description = document.getElementById('description').value;
+    if (!title) {
+      show('事项名称必填且不超过128字符', false);
+      return;
+    }
+    // 提交防抖（系分 A07）：请求期间禁用提交，避免网络超时后连点造成重复记录
+    button.disabled = true;
+    show('保存中…', true);
+    fetch('/api/todo/item', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: title, description: description })
+    })
+      .then(function (res) {
+        return res.json().then(function (body) { return { status: res.status, body: body }; });
+      })
+      .then(function (outcome) {
+        if (outcome.status === 401) {
+          // 未登录/登录态失效：提示先登录（生产由统一登录页承接，系分 A02）
+          show('请先登录：' + ((outcome.body && outcome.body.msg) || '未登录或登录态失效'), false);
+          return;
+        }
+        if (outcome.body && outcome.body.code === 'OK') {
+          show('已保存：编号 ' + outcome.body.data.id + '，创建时间 ' + outcome.body.data.gmt_create, true);
+          form.reset();
+        } else {
+          show((outcome.body && outcome.body.msg) || '保存失败，请稍后重试', false);
+        }
+      })
+      .catch(function () {
+        show('网络异常，请稍后重试（请勿连续重复提交）', false);
+      })
+      .then(function () {
+        button.disabled = false;
+      });
+  });
+})();
+</script>
+</body>
+</html>
