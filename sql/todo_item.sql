@@ -6,6 +6,6 @@ CREATE TABLE IF NOT EXISTS todo_item (
     description VARCHAR(1024) NOT NULL DEFAULT '' COMMENT '事项描述',
     gmt_create DATETIME NOT NULL COMMENT '创建时间',
     gmt_modified DATETIME NOT NULL COMMENT '修改时间',
-    PRIMARY KEY (id),
+    CONSTRAINT pk_todo_item PRIMARY KEY (id),
     KEY idx_todo_item_tenant_gmt (tenant_id, gmt_create)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='待办事项表';

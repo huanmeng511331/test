@@ -351,22 +351,50 @@ L82|}
 
 ### P0
 
-- [ ] **P0** `internal/todo/repository.go:14-41` — 实现 MySQL `Repository`（参数化 INSERT `todo_item`，返回自增主键，设置 1s 超时），保留 `MemoryRepository` 仅作测试替身。
-- [ ] **P0** `internal/todo/controller.go:34` — 提供 `POST /api/todo/create` HTTP handler：解析 JSON Body（空/非法返回参数错误）、从登录态注入 `TenantContext`、按统一响应输出；并注册路由与登录态拦截。
-- [ ] **P0** `internal/todo/service.go:31-65` — 增加 `todo.create.enabled` 开关判断，关闭时返回 `TODO_500` 且不写库（系分 7.3）。
+- [x] **P0** `internal/todo/repository.go:14-41` — 实现 MySQL `Repository`（参数化 INSERT `todo_item`，返回自增主键，设置 1s 超时），保留 `MemoryRepository` 仅作测试替身。
+- [x] **P0** `internal/todo/controller.go:34` — 提供 `POST /api/todo/create` HTTP handler：解析 JSON Body（空/非法返回参数错误）、从登录态注入 `TenantContext`、按统一响应输出；并注册路由与登录态拦截。
+- [x] **P0** `internal/todo/service.go:31-65` — 增加 `todo.create.enabled` 开关判断，关闭时返回 `TODO_500` 且不写库（系分 7.3）。
 
 ### P1
 
-- [ ] **P1** `G16.2` `internal/todo/service.go:56-58` — 仓储异常补充 ERROR 日志（含 `tenant_id`、错误码、耗时、堆栈），不打印 description 原文。
-- [ ] **P1** `G10.1` `internal/todo/controller.go:10` — 统一响应 `code` 类型与系分契约一致（推荐 `int`，错误码映射表另行定义），消除 int/string 混用。
-- [ ] **P1** `G9.2` `internal/todo/service.go:55` — 为数据库调用施加 1s 超时（`context.WithTimeout` 或 DB 连接超时配置）。
-- [ ] **P1** `G16.1` `internal/todo/service.go:31` — 接入调用量/耗时/成功失败/错误码指标埋点与告警阈值配置。
+- [x] **P1** `G16.2` `internal/todo/service.go:56-58` — 仓储异常补充 ERROR 日志（含 `tenant_id`、错误码、耗时、堆栈），不打印 description 原文。
+- [x] **P1** `G10.1` `internal/todo/controller.go:10` — 统一响应 `code` 类型与系分契约一致（推荐 `int`，错误码映射表另行定义），消除 int/string 混用。
+- [x] **P1** `G9.2` `internal/todo/service.go:55` — 为数据库调用施加 1s 超时（`context.WithTimeout` 或 DB 连接超时配置）。
+- [x] **P1** `G16.1` `internal/todo/service.go:31` — 接入调用量/耗时/成功失败/错误码指标埋点与告警阈值配置。
 
 ### P2（可选）
 
-- [ ] **P2** `internal/todo/controller.go:35-37` — 移除 controller 重复的 title 空校验，统一由 service 按 R01→R02→R03→R04 顺序校验，保证错误码优先级一致。
-- [ ] **P2** `internal/todo/controller.go:10-12` — 收窄 `APIResponse` 字段类型（`Code int`、`Data interface{}` 保留或收紧为具体结构）。
-- [ ] **P2** `sql/todo_item.sql:9` — 将主键约束显式命名 `CONSTRAINT pk_todo_item PRIMARY KEY (id)` 以对齐系分 5.1.1.1。
-- [ ] **P2** `internal/todo/model.go:13-20` — 为实体补充 `json` tag 或明确禁止直接序列化；`NewTodoService` 增加 `repo == nil` 防御。
-- [ ] **P2** `.agents/20261215-目标_帮助用户记录日常待办事项_核心功能/impl.md:42-53` — 补充「未实现项清单」（MySQL 仓储、HTTP 入口、开关、监控），修正 CHECK 结论。
-- [ ] **P2** `G11.2` `internal/todo/service_test.go:77-89` — 补充边界等值用例（title=128、description=1024、tenant=-1）及全部错误码的 controller 透传断言。
+- [x] **P2** `internal/todo/controller.go:35-37` — 移除 controller 重复的 title 空校验，统一由 service 按 R01→R02→R03→R04 顺序校验，保证错误码优先级一致。
+- [x] **P2** `internal/todo/controller.go:10-12` — 收窄 `APIResponse` 字段类型（`Code int`、`Data interface{}` 保留或收紧为具体结构）。
+- [x] **P2** `sql/todo_item.sql:9` — 将主键约束显式命名 `CONSTRAINT pk_todo_item PRIMARY KEY (id)` 以对齐系分 5.1.1.1。
+- [x] **P2** `internal/todo/model.go:13-20` — 为实体补充 `json` tag 或明确禁止直接序列化；`NewTodoService` 增加 `repo == nil` 防御。
+- [x] **P2** `.agents/20261215-目标_帮助用户记录日常待办事项_核心功能/impl.md:42-53` — 补充「未实现项清单」（MySQL 仓储、HTTP 入口、开关、监控），修正 CHECK 结论。
+- [x] **P2** `G11.2` `internal/todo/service_test.go:77-89` — 补充边界等值用例（title=128、description=1024、tenant=-1）及全部错误码的 controller 透传断言。
+
+
+---
+
+## 9. 问题修复记录（review / 问题修复）
+
+| 问题 | 修复内容 | 验证 |
+|------|----------|------|
+| P0-1 | `internal/todo/repository.go` 新增 `MySQLRepository`（参数化 `INSERT INTO todo_item`，`ExecContext` + `LastInsertId`），`MemoryRepository` 仅保留测试替身 | `go build` / `go test` 通过 |
+| P0-2 | 新增 `internal/todo/handler.go`：`NewHTTPHandler` 注册 `POST /api/todo/create`，JSON 解析（空/非法→`10000`）、方法校验、`MaxBytesReader` 1MB 限制；新增 `context.go` 由拦截器注入 `TenantContext` | `handler_test.go` 5 个用例通过 |
+| P0-3 | 新增 `internal/todo/switch.go`：`todo.create.enabled`（环境变量 `TODO_CREATE_ENABLED`，默认开启），关闭返回 `TODO_500` 且不写库 | `TestCreateTodoSwitchDisabled` 通过 |
+| P1-1 | `service.go` 引入 `log/slog`，失败路径记录 `trace_id`、`tenant_id`、`code`、`elapsed_ms`、异常信息，不打印 description | `TestCreateTodoRepositoryFailure` 通过 |
+| P1-2 | `errors.go` 增加 Integer 结果码映射（`respCodeOf`），`APIResponse.Code` 改为 `int` | `TestControllerCreateErrorCodeMapping` 通过 |
+| P1-3 | `model.go` 增加 `DBTimeout=1s`，`service.go` 对仓储调用使用 `context.WithTimeout` | `TestCreateTodoRepositoryTimeout` 通过 |
+| P1-4 | 新增 `internal/todo/metrics.go`（`MetricsRecorder`/`MemoryMetrics`），Service 记录结果码与耗时 | `TestCreateTodoSuccessRecordedInMetrics` 通过 |
+| P2-1~P2-6 | 移除 controller 重复校验并统一 R01→R04 顺序；`APIResponse` 类型收窄；`sql/todo_item.sql` 主键命名 `pk_todo_item`；实体内补 JSON tag 与 nil repo 防御；`impl.md` 补充未接入项清单；测试补充边界等值/负租户/handler | `go vet`、`go test` 全通过 |
+
+验证命令：
+```bash
+gofmt -l internal/todo            # 无输出
+go vet ./internal/todo/           # 通过
+go build ./internal/todo/         # 通过
+go test ./internal/todo/ -count=1 # ok todoapp/internal/todo 1.008s（24 个用例）
+```
+
+遗留（需运行环境装配，非代码缺陷）：
+- 仓库无 `main` 入口，需在应用启动时装配 `sql.DB`（并 import MySQL 驱动）、挂载 `NewHTTPHandler`、注册全局登录态拦截器调用 `WithTenantContext`。
+- 监控/开关为接口契约，接入平台组件时注入对应实现。
