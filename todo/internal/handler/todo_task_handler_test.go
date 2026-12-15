@@ -98,6 +98,23 @@ func TestCreateTaskHandler_FeatureDisabled(t *testing.T) {
 	}
 }
 
+func TestCreateTaskHandler_MethodNotAllowed(t *testing.T) {
+	svc := &stubService{}
+	h := NewTodoTaskHandler(svc, true, testLogger())
+	r := httptest.NewRequest(http.MethodGet, "/api/todo/task/create", nil)
+	r.Header.Set("X-User-Id", "42")
+	w := httptest.NewRecorder()
+
+	h.CreateTask(w, r)
+
+	if w.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("expected 405, got %d", w.Code)
+	}
+	if svc.req.RequestID != "" {
+		t.Fatalf("expected service not to be called on GET, got %+v", svc.req)
+	}
+}
+
 func testLogger() *slog.Logger {
 	return slog.New(slog.NewTextHandler(io.Discard, nil))
 }

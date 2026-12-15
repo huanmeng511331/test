@@ -21,22 +21,22 @@ const (
 
 // 字段长度与格式约束。
 const (
-	MaxTaskTitleLen  = 128
-	MaxTaskDescLen   = 1024
-	MaxRequestIDLen  = 64
-	DefaultTenantID  = int64(0)
+	MaxTaskTitleLen = 128
+	MaxTaskDescLen  = 1024
+	MaxRequestIDLen = 64
+	DefaultTenantID = int64(0)
 )
 
 // TodoTask 对应 todo_task 表。
 type TodoTask struct {
-	ID          int64
-	TenantID    int64
-	UserID      int64
-	TaskTitle   string
-	TaskDesc    string
-	Status      TodoStatus
-	RequestID   string
-	IsDeleted   DeletedFlag
+	ID        int64
+	TenantID  int64
+	UserID    int64
+	TaskTitle string
+	TaskDesc  string
+	Status    TodoStatus
+	RequestID string
+	IsDeleted DeletedFlag
 }
 
 // TodoIdempotentRecord 对应 todo_idempotent 表。

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"regexp"
 	"strings"
+	"time"
 
 	"aiwork/todo/internal/model"
 	"aiwork/todo/internal/repo"
@@ -80,8 +81,19 @@ func (s *todoTaskServiceImpl) CreateTask(ctx context.Context, req CreateTaskRequ
 }
 
 // resolveDuplicate 并发同幂等键提交时回查已存在记录，返回首次创建的 taskId。
+// 若首次回查未命中（对方事务尚未提交），短退避后重试一次。
 func (s *todoTaskServiceImpl) resolveDuplicate(ctx context.Context, identity UserIdentity, requestID string) (CreateTaskResponse, error) {
 	existing, err := s.idemRepo.GetByIdempotentKey(ctx, identity.TenantID, identity.UserID, requestID)
+	if errors.Is(err, repo.ErrNotFound) {
+		timer := time.NewTimer(50 * time.Millisecond)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return CreateTaskResponse{}, model.NewAppError(model.ResultTodo005, "系统内部错误", ctx.Err())
+		case <-timer.C:
+		}
+		existing, err = s.idemRepo.GetByIdempotentKey(ctx, identity.TenantID, identity.UserID, requestID)
+	}
 	if err != nil {
 		return CreateTaskResponse{}, model.NewAppError(model.ResultTodo005, "系统内部错误", err)
 	}

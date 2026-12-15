@@ -53,6 +53,10 @@ type apiResponse struct {
 // CreateTask 处理 POST /api/todo/task/create。
 func (h *TodoTaskHandler) CreateTask(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
+	if r.Method != http.MethodPost {
+		writeMethodNotAllowed(w)
+		return
+	}
 	if !h.enabled {
 		writeError(w, model.ResultTodo005, "系统内部错误")
 		return
@@ -110,23 +114,33 @@ func parseIdentity(r *http.Request) (service.UserIdentity, bool) {
 }
 
 func writeOK(w http.ResponseWriter, data any) {
-	writeResponse(w, apiResponse{Result: model.ResultOK, Msg: "SUCCESS", Data: mustMarshal(data)})
+	raw, err := json.Marshal(data)
+	if err != nil {
+		writeError(w, model.ResultTodo005, "系统内部错误")
+		return
+	}
+	writeResponse(w, apiResponse{Result: model.ResultOK, Msg: "SUCCESS", Data: raw})
 }
 
 func writeError(w http.ResponseWriter, code, msg string) {
 	writeResponse(w, apiResponse{Result: code, Msg: msg})
 }
 
+func writeMethodNotAllowed(w http.ResponseWriter) {
+	w.Header().Set("Allow", http.MethodPost)
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(http.StatusMethodNotAllowed)
+	if err := json.NewEncoder(w).Encode(apiResponse{Result: model.ResultTodo005, Msg: "请求方法不支持"}); err != nil {
+		// 响应已写出，仅保留契约，不中断主流程。
+		return
+	}
+}
+
 func writeResponse(w http.ResponseWriter, payload apiResponse) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
-	_ = json.NewEncoder(w).Encode(payload)
-}
-
-func mustMarshal(data any) json.RawMessage {
-	raw, err := json.Marshal(data)
-	if err != nil {
-		return nil
+	if err := json.NewEncoder(w).Encode(payload); err != nil {
+		// 响应已写出，无法再修改状态码。
+		return
 	}
-	return raw
 }

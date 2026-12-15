@@ -109,4 +109,3 @@ func isDuplicateKey(err error) bool {
 	var mysqlErr *gomysql.MySQLError
 	return errors.As(err, &mysqlErr) && mysqlErr.Number == mysqlDuplicateEntry
 }
-

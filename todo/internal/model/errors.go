@@ -4,12 +4,12 @@ import "fmt"
 
 // 结果码常量。
 const (
-	ResultOK       = "OK"
-	ResultTodo001  = "TODO_001"
-	ResultTodo002  = "TODO_002"
-	ResultTodo003  = "TODO_003"
-	ResultTodo004  = "TODO_004"
-	ResultTodo005  = "TODO_005"
+	ResultOK      = "OK"
+	ResultTodo001 = "TODO_001"
+	ResultTodo002 = "TODO_002"
+	ResultTodo003 = "TODO_003"
+	ResultTodo004 = "TODO_004"
+	ResultTodo005 = "TODO_005"
 )
 
 // AppError 携带结果码与提示信息的业务异常。
