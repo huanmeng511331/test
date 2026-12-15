@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.dtazziboot.todo.mapper.TodoItemMapper">
+
+    <resultMap id="TodoItemResultMap" type="com.dtazziboot.todo.model.entity.TodoItemDO">
+        <id property="id" column="id"/>
+        <result property="tenantId" column="tenant_id"/>
+        <result property="creatorId" column="creator_id"/>
+        <result property="name" column="name"/>
+        <result property="description" column="description"/>
+        <result property="status" column="status"/>
+        <result property="isDeleted" column="is_deleted"/>
+        <result property="version" column="version"/>
+        <result property="gmtCreate" column="gmt_create"/>
+        <result property="gmtModified" column="gmt_modified"/>
+    </resultMap>
+
+    <insert id="insert" parameterType="com.dtazziboot.todo.model.entity.TodoItemDO"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO todo_item (tenant_id, creator_id, name, description, status, is_deleted, version)
+        VALUES (#{tenantId}, #{creatorId}, #{name}, #{description}, #{status}, #{isDeleted}, #{version})
+    </insert>
+
+    <select id="selectRecentDuplicate" resultMap="TodoItemResultMap">
+        SELECT id, tenant_id, creator_id, name, description, status, is_deleted, version, gmt_create, gmt_modified
+        FROM todo_item
+        WHERE tenant_id = #{tenantId}
+          AND creator_id = #{creatorId}
+          AND name = #{name}
+          AND description = #{description}
+          AND is_deleted = 0
+          AND gmt_create &gt;= #{sinceTime}
+        ORDER BY id DESC
+        LIMIT 1
+    </select>
+
+</mapper>
