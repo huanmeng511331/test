@@ -15,7 +15,7 @@ import (
 const (
 	selectByTenantAndRequestSQL = `SELECT id, tenant_id, request_id, title, description, status, create_by, is_deleted, gmt_create, gmt_modified
 		FROM todo_item
-		WHERE tenant_id = ? AND request_id = ? AND is_deleted = 0
+		WHERE tenant_id = ? AND request_id = ?
 		LIMIT 1`
 
 	insertTodoSQL = `INSERT INTO todo_item (tenant_id, request_id, title, description, status, create_by, is_deleted, gmt_create, gmt_modified)

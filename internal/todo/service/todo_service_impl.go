@@ -21,6 +21,7 @@ const (
 	maxDescriptionLength = 500
 	maxRequestIDLength   = 64
 	timeLayout           = "2006-01-02 15:04:05"
+	dbTimeout            = 3 * time.Second
 )
 
 var (
@@ -72,7 +73,7 @@ func (s *todoServiceImpl) CreateTodo(ctx context.Context, req model.CreateTodoRe
 		return nil, errcode.ErrInvalidRequestID()
 	}
 
-	existing, err := s.repo.FindByTenantAndRequestID(ctx, req.TenantID, requestID)
+	existing, err := s.findWithTimeout(ctx, req.TenantID, requestID)
 	if err != nil {
 		s.logger.Error("find todo by requestId failed", "tenantId", req.TenantID, "userId", req.UserID, "err", err)
 		return nil, errcode.ErrSystemBusy()
@@ -83,10 +84,10 @@ func (s *todoServiceImpl) CreateTodo(ctx context.Context, req model.CreateTodoRe
 
 	now := nowFunc()
 	item := repository.NewTodoItem(req.TenantID, req.UserID, requestID, title, req.Description, now)
-	id, err := s.repo.Insert(ctx, item)
+	id, err := s.insertWithTimeout(ctx, item)
 	if errors.Is(err, repository.ErrDuplicateKey) {
 		s.logger.Info("duplicate requestId hit, query existing todo", "tenantId", req.TenantID, "userId", req.UserID, "requestId", requestID)
-		existing, findErr := s.repo.FindByTenantAndRequestID(ctx, req.TenantID, requestID)
+		existing, findErr := s.findWithTimeout(ctx, req.TenantID, requestID)
 		if findErr != nil {
 			s.logger.Error("re-query todo by requestId failed", "tenantId", req.TenantID, "userId", req.UserID, "err", findErr)
 			return nil, errcode.ErrSystemBusy()
@@ -104,6 +105,20 @@ func (s *todoServiceImpl) CreateTodo(ctx context.Context, req model.CreateTodoRe
 	item.ID = id
 
 	return toResponse(item), nil
+}
+
+// findWithTimeout 为仓储查询增加超时兜底，避免下游抖动导致请求堆积。
+func (s *todoServiceImpl) findWithTimeout(ctx context.Context, tenantID int64, requestID string) (*model.TodoItem, error) {
+	queryCtx, cancel := context.WithTimeout(ctx, dbTimeout)
+	defer cancel()
+	return s.repo.FindByTenantAndRequestID(queryCtx, tenantID, requestID)
+}
+
+// insertWithTimeout 为仓储写入增加超时兜底。
+func (s *todoServiceImpl) insertWithTimeout(ctx context.Context, item *model.TodoItem) (int64, error) {
+	insertCtx, cancel := context.WithTimeout(ctx, dbTimeout)
+	defer cancel()
+	return s.repo.Insert(insertCtx, item)
 }
 
 // isValidRequestID 校验请求幂等标识：长度 1~64，仅字母/数字/连字符/下划线。

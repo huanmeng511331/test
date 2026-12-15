@@ -30,3 +30,17 @@
 登录态请求头：`X-User-Id`（用户 ID）、`X-Tenant-Id`（租户 ID，正整数），由统一网关/拦截器注入。
 
 错误码：`TODO_001` 未登录、`TODO_002` 参数非法、`TODO_003` 名称超长、`TODO_004` 描述超长、`TODO_005` 幂等标识非法、`TODO_006` 系统繁忙。
+
+## 运行配置
+
+| 环境变量 | 必需 | 说明 |
+|----------|:----:|------|
+| `DB_DSN` | 是 | MySQL 连接串；缺失时服务启动失败，不再提供默认账号口令 |
+| `HTTP_ADDR` | 否 | 监听地址，默认 `:8080` |
+| `TODO_CREATE_ENABLED` | 否 | 创建接口应急开关，默认 `true`；设为 `false` 时 `/api/todo/create` 返回 503 + `TODO_006`，不写库 |
+
+## 可观测与可靠性
+
+- 入口记录 `traceId`（取自 `X-Trace-Id`，缺失时按请求生成）、`tenantId`、`userId`、`resultCode`、`costMs`。
+- 仓储查询/写入统一带 3s 超时兜底，超时返回 `TODO_006`。
+- HTTP 服务配置 `ReadHeaderTimeout`/`ReadTimeout`/`WriteTimeout`/`IdleTimeout`，启动时 `db.PingContext` 探活，退出时监听 `SIGINT`/`SIGTERM` 做优雅停机。

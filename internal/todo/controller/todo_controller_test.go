@@ -98,6 +98,30 @@ func TestHandleCreateTodo(t *testing.T) {
 		}
 	})
 
+	t.Run("trailing data", func(t *testing.T) {
+		svc := &stubService{}
+		rec := doCreate(t, svc, authHeaders, `{"title":"x"}{"title":"y"}`)
+		if rec.Code != http.StatusBadRequest || decodeBody(t, rec).Code != errcode.TODO_002 {
+			t.Fatalf("expect 400 TODO_002, got %d", rec.Code)
+		}
+	})
+
+	t.Run("switch disabled", func(t *testing.T) {
+		ctrl := NewTodoController(&stubService{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+		ctrl.SetCreateEnabled(false)
+		mux := http.NewServeMux()
+		ctrl.RegisterRoutes(mux)
+		req := httptest.NewRequest(http.MethodPost, "/api/todo/create", bytes.NewBufferString(`{"title":"x"}`))
+		for k, v := range authHeaders {
+			req.Header.Set(k, v)
+		}
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code != http.StatusServiceUnavailable || decodeBody(t, rec).Code != errcode.TODO_006 {
+			t.Fatalf("expect 503 TODO_006, got %d", rec.Code)
+		}
+	})
+
 	t.Run("biz error pass through", func(t *testing.T) {
 		svc := &stubService{err: errcode.ErrTitleTooLong()}
 		rec := doCreate(t, svc, authHeaders, `{"title":"x"}`)

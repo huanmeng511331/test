@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync/atomic"
+	"time"
 
 	"todo-service/internal/todo/errcode"
 	"todo-service/internal/todo/model"
@@ -16,17 +18,23 @@ import (
 )
 
 const (
-	createTodoPath    = "/api/todo/create"
-	headerUserID      = "X-User-Id"
-	headerTenantID    = "X-Tenant-Id"
-	maxRequestBodyLen = 1 << 20
-	msgSuccess        = "SUCCESS"
+	createTodoPath      = "/api/todo/create"
+	headerUserID        = "X-User-Id"
+	headerTenantID      = "X-Tenant-Id"
+	headerTraceID       = "X-Trace-Id"
+	maxRequestBodyLen   = 1 << 20
+	msgSuccess          = "SUCCESS"
+	msgDisabled         = "功能暂不可用，请稍后重试"
+	messageTrailingData = "请求体格式非法"
 )
 
 // TodoController 待办 HTTP 控制器。
 type TodoController struct {
-	svc    service.TodoService
-	logger *slog.Logger
+	svc           service.TodoService
+	logger        *slog.Logger
+	createEnabled bool
+	successCount  atomic.Int64
+	failCount     atomic.Int64
 }
 
 // NewTodoController 创建待办控制器。
@@ -34,7 +42,17 @@ func NewTodoController(svc service.TodoService, logger *slog.Logger) *TodoContro
 	if logger == nil {
 		logger = slog.Default()
 	}
-	return &TodoController{svc: svc, logger: logger}
+	return &TodoController{svc: svc, logger: logger, createEnabled: true}
+}
+
+// SetCreateEnabled 设置创建接口应急开关。
+func (c *TodoController) SetCreateEnabled(enabled bool) {
+	c.createEnabled = enabled
+}
+
+// CreateMetrics 返回创建接口进程内累计成功/失败次数。
+func (c *TodoController) CreateMetrics() (success int64, fail int64) {
+	return c.successCount.Load(), c.failCount.Load()
 }
 
 // RegisterRoutes 注册待办接口路由。
@@ -44,19 +62,52 @@ func (c *TodoController) RegisterRoutes(mux *http.ServeMux) {
 
 // handleCreateTodo 处理 POST /api/todo/create。
 func (c *TodoController) handleCreateTodo(w http.ResponseWriter, r *http.Request) {
+	start := time.Now()
+	traceID := strings.TrimSpace(r.Header.Get(headerTraceID))
+	if traceID == "" {
+		traceID = strconv.FormatInt(start.UnixNano(), 10)
+	}
+	var (
+		tenantID int64
+		userID   string
+		result   = errcode.TODO_006
+	)
+	defer func() {
+		if result == errcode.OK {
+			c.successCount.Add(1)
+		} else {
+			c.failCount.Add(1)
+		}
+		c.logger.Info("create todo request finished",
+			"traceId", traceID,
+			"tenantId", tenantID,
+			"userId", userID,
+			"resultCode", result,
+			"costMs", time.Since(start).Milliseconds(),
+		)
+	}()
+
 	if r.Method != http.MethodPost {
 		writeError(w, errcode.ErrInvalidParam("请求方法不支持"))
 		return
 	}
 
-	userID, tenantID, authErr := parseIdentity(r)
+	if !c.createEnabled {
+		writeError(w, errcode.New(errcode.TODO_006, msgDisabled, http.StatusServiceUnavailable))
+		return
+	}
+
+	var authErr *errcode.BizError
+	userID, tenantID, authErr = parseIdentity(r)
 	if authErr != nil {
+		result = authErr.Code
 		writeError(w, authErr)
 		return
 	}
 
 	req, parseErr := decodeCreateRequest(r.Body)
 	if parseErr != nil {
+		result = parseErr.Code
 		writeError(w, parseErr)
 		return
 	}
@@ -67,6 +118,7 @@ func (c *TodoController) handleCreateTodo(w http.ResponseWriter, r *http.Request
 	if err != nil {
 		var bizErr *errcode.BizError
 		if errors.As(err, &bizErr) {
+			result = bizErr.Code
 			writeError(w, bizErr)
 			return
 		}
@@ -74,6 +126,7 @@ func (c *TodoController) handleCreateTodo(w http.ResponseWriter, r *http.Request
 		writeError(w, errcode.ErrSystemBusy())
 		return
 	}
+	result = errcode.OK
 	writeJSON(w, http.StatusOK, model.APIResponse{Code: errcode.OK, Msg: msgSuccess, Data: resp})
 }
 
@@ -97,6 +150,9 @@ func decodeCreateRequest(body io.Reader) (model.CreateTodoRequest, *errcode.BizE
 	decoder := json.NewDecoder(io.LimitReader(body, maxRequestBodyLen))
 	if err := decoder.Decode(&req); err != nil {
 		return req, errcode.ErrInvalidParam("请求体格式非法")
+	}
+	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		return req, errcode.ErrInvalidParam(messageTrailingData)
 	}
 	return req, nil
 }
