@@ -2,8 +2,12 @@ package common
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 )
@@ -36,6 +40,9 @@ func UserFromContext(ctx context.Context) (UserContext, bool) {
 
 // AuthInterceptor validates the login state injected by the platform gateway.
 // Missing identity is rejected with TODO_003 before entering the business layer.
+// When TODO_GATEWAY_SIGN_SECRET is configured, the platform gateway must sign
+// X-User-Id/X-Tenant-Id with an HMAC header X-Gateway-Signature (hex), which
+// prevents clients from forging identity headers when bypassing the gateway.
 func AuthInterceptor(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		userID := strings.TrimSpace(r.Header.Get("X-User-Id"))
@@ -54,9 +61,28 @@ func AuthInterceptor(next http.Handler) http.Handler {
 			tenantID = parsed
 		}
 
+		if secret := os.Getenv("TODO_GATEWAY_SIGN_SECRET"); secret != "" {
+			signature := strings.TrimSpace(r.Header.Get("X-Gateway-Signature"))
+			if !verifyGatewaySignature(secret, userID, r.Header.Get("X-Tenant-Id"), signature) {
+				writeUnauthorized(w)
+				return
+			}
+		}
+
 		ctx := WithUserContext(r.Context(), UserContext{UserID: userID, TenantID: tenantID})
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
+}
+
+// verifyGatewaySignature checks HMAC-SHA256 over "userId:tenantId".
+func verifyGatewaySignature(secret, userID, tenantID, signature string) bool {
+	if signature == "" {
+		return false
+	}
+	mac := hmac.New(sha256.New, []byte(secret))
+	_, _ = mac.Write([]byte(userID + ":" + tenantID))
+	want := hex.EncodeToString(mac.Sum(nil))
+	return hmac.Equal([]byte(want), []byte(strings.ToLower(signature)))
 }
 
 func writeUnauthorized(w http.ResponseWriter) {

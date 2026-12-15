@@ -10,6 +10,10 @@ import (
 	"todo-service/internal/common"
 )
 
+// dbTimeout bounds a single persistence call so a stalled database cannot
+// block request handling indefinitely (reliability G9.2).
+const dbTimeout = 3 * time.Second
+
 // Switcher exposes the emergency/gray switch for the create feature.
 // A read failure must fall back to enabled so the main flow is not broken (R01).
 type Switcher interface {
@@ -69,8 +73,8 @@ func (s *TodoService) CreateTodo(ctx context.Context, req CreateTodoRequest) (Cr
 		return CreateTodoResponse{}, NewTodoError(CodeDescTooLong, "事项描述长度不能超过500")
 	}
 
-	// R05: server-side ownership, flags and timestamps.
-	now := s.now()
+	// R05: server-side ownership, flags and timestamps (explicit UTC).
+	now := s.now().UTC()
 	entity := TodoItemEntity{
 		TenantID:    user.TenantID,
 		Title:       title,
@@ -81,7 +85,9 @@ func (s *TodoService) CreateTodo(ctx context.Context, req CreateTodoRequest) (Cr
 		GmtModified: now,
 	}
 
-	id, err := s.repo.Insert(ctx, entity)
+	insertCtx, cancel := context.WithTimeout(ctx, dbTimeout)
+	defer cancel()
+	id, err := s.repo.Insert(insertCtx, entity)
 	if err != nil {
 		s.logger.Error("create todo failed",
 			"code", CodeCreateFailed,

@@ -63,7 +63,12 @@ func AsTodoError(err error) (*TodoError, bool) {
 }
 
 // httpStatusFor returns the HTTP status paired with a business code.
-// oneapi keeps HTTP 200 for all business envelopes.
-func httpStatusFor(_ string) int {
-	return http.StatusOK
+// oneapi keeps HTTP 200 for all business envelopes (design global convention).
+func httpStatusFor(code string) int {
+	switch code {
+	case CodeOK, CodeParamInvalid, CodeDescTooLong, CodeUnauthorized, CodeCreateFailed, CodeFeatureClosed:
+		return http.StatusOK
+	default:
+		return http.StatusOK
+	}
 }

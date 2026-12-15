@@ -37,9 +37,21 @@ func main() {
 			logger.Error("close mysql failed", "error", closeErr)
 		}
 	}()
+	db.SetMaxOpenConns(todo.ParseIntEnv("TODO_DB_MAX_OPEN_CONNS", 20))
+	db.SetMaxIdleConns(todo.ParseIntEnv("TODO_DB_MAX_IDLE_CONNS", 10))
+	db.SetConnMaxLifetime(30 * time.Minute)
+	db.SetConnMaxIdleTime(5 * time.Minute)
+
+	pingCtx, pingCancel := context.WithTimeout(context.Background(), 3*time.Second)
+	if pingErr := db.PingContext(pingCtx); pingErr != nil {
+		pingCancel()
+		logger.Error("ping mysql failed", "error", pingErr)
+		os.Exit(1)
+	}
+	pingCancel()
 
 	repo := todo.NewMySQLTodoRepository(db)
-	svc := todo.NewTodoService(repo, todo.AlwaysEnabledSwitcher{})
+	svc := todo.NewTodoService(repo, todo.NewConfigSwitcher(os.Getenv("TODO_SWITCH_CONFIG_PATH")))
 	controller := todo.NewTodoController(svc)
 
 	mux := http.NewServeMux()
@@ -58,16 +70,22 @@ func main() {
 		IdleTimeout:       60 * time.Second,
 	}
 
+	serverErr := make(chan error, 1)
 	go func() {
 		if listenErr := server.ListenAndServe(); listenErr != nil && !errors.Is(listenErr, http.ErrServerClosed) {
 			logger.Error("http server stopped unexpectedly", "error", listenErr)
-			os.Exit(1)
+			serverErr <- listenErr
 		}
 	}()
 
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, syscall.SIGINT, syscall.SIGTERM)
-	<-stop
+	select {
+	case <-stop:
+		logger.Info("shutdown signal received")
+	case err := <-serverErr:
+		logger.Error("exiting due to server error", "error", err)
+	}
 
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
