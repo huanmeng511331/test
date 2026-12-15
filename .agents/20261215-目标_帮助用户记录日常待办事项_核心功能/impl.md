@@ -95,3 +95,25 @@ mvn test -Dtest=TodoItemServiceImplTest
 
 - 编码报告：`.agents/20261215-目标_帮助用户记录日常待办事项_核心功能/impl.md`
 - 建表脚本：`src/main/resources/db/schema.sql`
+
+## 问题修复记录（review 阶段）
+
+按 `cr_report.md` 修复项逐条处理：
+
+| 级别 | 问题 | 修复内容 |
+|------|------|----------|
+| P0 | `S8.1`/`G14.2` 身份来自可伪造请求头 | 新增 `AuthSignatureVerifier`（HMAC-SHA256 + 时间戳 + nonce 防重放），`AuthInterceptor` 校验通过后才注入上下文；签名密钥由 `AUTH_SIGN_SECRET` 注入 |
+| P0 | `G2.2` 并发幂等同事务快照回查不到 | 移除服务方法级 `@Transactional`（单语句 INSERT），`IdempotentService.findExisting` 使用 `REQUIRES_NEW` 独立事务读取最新已提交记录 |
+| P1 | `G10.1` 长度在转义后校验 | 先按原始字符长度校验再转义，转义结果按列宽安全截断（不截断 HTML 实体） |
+| P1 | `G16.1` 无埋点 | 新增 `TodoMetrics`（调用量/耗时计数 timer，按结果码打标），暴露 actuator `metrics/prometheus` |
+| P1 | `G16.2` 无 traceId | 新增 `TraceIdFilter` 写入/透传 `X-Trace-Id` 至 MDC，日志统一输出 traceId |
+| P1 | `G17.1`/`G15.3` 无功能开关/灰度 | 新增 `TodoProperties` + `FeatureGate`，支持一键关闭（COMMON_004）与租户尾号灰度 |
+| P1 | `G14.3`/`M016` 默认时区 | `LocalDateTime.now(Constants.ZONE_ASIA_SHANGHAI)` 显式指定时区 |
+| P1 | `G9.2` DB 无超时 | JDBC URL 增加 `connectTimeout=3000&socketTimeout=5000` |
+| P1 | `S9.1` DB 口令明文默认值 | 移除默认值，改为 `${DB_USERNAME}` / `${DB_PASSWORD}` 强注入 |
+| P1 | `G1.1` 内存限流多副本阈值翻倍 | `RateLimiter` 按 `instance-count` 折算单实例额度，并增加窗口过期清理 |
+| P1 | `G2.3` 唯一索引与回查口径不一致 | 回查 SQL 移除 `is_deleted = 0`，与唯一索引口径一致 |
+| P2 | `A2.4` import 顺序 / `A3.4` 超长行 / `A7.1` Javadoc / `G8.1` 静默 catch / `A4.4` lombok | 均已修复；兜底异常改用 `COMMON_005`，补充成功操作日志 |
+| P2 | `G11.2` 单测边界 | 新增 3 个用例：转义前长度校验、idemKey 超长、description=null |
+
+编译/单测：环境无 `java`/`mvn`，仍为静态检查（XML/YAML 解析、括号平衡、行宽 ≤120 校验通过）。

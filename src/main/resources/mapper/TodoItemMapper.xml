@@ -31,7 +31,6 @@
         WHERE tenant_id = #{tenantId}
           AND owner_id = #{ownerId}
           AND idem_key = #{idemKey}
-          AND is_deleted = 0
         LIMIT 1
     </select>
 

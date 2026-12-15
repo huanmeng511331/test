@@ -165,6 +165,45 @@ class TodoItemServiceImplTest {
         assertEquals("标题&lt;script&gt;", result.getTitle());
     }
 
+    @Test
+    void should_acceptTitle_when_lengthWithinLimitBeforeEscaping() {
+        CreateTodoItemRequest request = buildRequest("<".repeat(100), "描述", null);
+        when(todoItemMapper.insert(any(TodoItemDO.class))).thenAnswer(invocation -> {
+            TodoItemDO item = invocation.getArgument(0);
+            item.setId(7L);
+            return 1;
+        });
+
+        TodoItemDO result = todoItemService.createTodoItem(CONTEXT, request);
+
+        assertEquals(7L, result.getId());
+        assertEquals(100, result.getTitle().length());
+    }
+
+    @Test
+    void should_throwCommon002_when_idemKeyTooLong() {
+        CreateTodoItemRequest request = buildRequest("标题", "描述", "k".repeat(65));
+
+        BizException ex = assertThrows(BizException.class,
+                () -> todoItemService.createTodoItem(CONTEXT, request));
+
+        assertEquals(ErrorCode.COMMON_002, ex.getErrorCode());
+    }
+
+    @Test
+    void should_storeEmptyDescription_when_descriptionNull() {
+        CreateTodoItemRequest request = buildRequest("标题", null, null);
+        when(todoItemMapper.insert(any(TodoItemDO.class))).thenAnswer(invocation -> {
+            TodoItemDO item = invocation.getArgument(0);
+            item.setId(8L);
+            return 1;
+        });
+
+        TodoItemDO result = todoItemService.createTodoItem(CONTEXT, request);
+
+        assertEquals("", result.getDescription());
+    }
+
     private CreateTodoItemRequest buildRequest(String title, String description, String idemKey) {
         CreateTodoItemRequest request = new CreateTodoItemRequest();
         request.setTitle(title);
