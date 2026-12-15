@@ -1,0 +1,38 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: todo-service
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: jdbc:mysql://127.0.0.1:3306/todo?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&connectTimeout=3000&socketTimeout=5000
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+  jackson:
+    date-format: yyyy-MM-dd HH:mm:ss
+    time-zone: Asia/Shanghai
+
+mybatis:
+  mapper-locations: classpath:mapper/*.xml
+  configuration:
+    map-underscore-to-camel-case: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,metrics,prometheus
+
+todo:
+  auth:
+    sign-secret: ${AUTH_SIGN_SECRET:}
+    max-clock-skew-seconds: 300
+    nonce-cache-size: 10000
+  feature:
+    create-enabled: ${TODO_CREATE_ENABLED:true}
+    gray-enabled: ${TODO_GRAY_ENABLED:false}
+    gray-tenant-last-digits: ${TODO_GRAY_TENANT_LAST_DIGITS:}
+  rate-limit:
+    max-requests-per-second: 10
+    instance-count: 2

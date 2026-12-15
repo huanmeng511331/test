@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.todo.todo.dao.mapper.TodoItemMapper">
+
+    <resultMap id="TodoItemResultMap" type="com.example.todo.todo.model.entity.TodoItemDO">
+        <id column="id" property="id"/>
+        <result column="tenant_id" property="tenantId"/>
+        <result column="owner_id" property="ownerId"/>
+        <result column="title" property="title"/>
+        <result column="description" property="description"/>
+        <result column="status" property="status"/>
+        <result column="idem_key" property="idemKey"/>
+        <result column="is_deleted" property="isDeleted"/>
+        <result column="gmt_create" property="gmtCreate"/>
+        <result column="gmt_modified" property="gmtModified"/>
+    </resultMap>
+
+    <insert id="insert" parameterType="com.example.todo.todo.model.entity.TodoItemDO"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO todo_item (tenant_id, owner_id, title, description, status, idem_key, is_deleted,
+                               gmt_create, gmt_modified)
+        VALUES (#{tenantId}, #{ownerId}, #{title}, #{description}, #{status}, #{idemKey}, #{isDeleted},
+                #{gmtCreate}, #{gmtModified})
+    </insert>
+
+    <select id="selectByIdemKey" resultMap="TodoItemResultMap">
+        SELECT id, tenant_id, owner_id, title, description, status, idem_key, is_deleted,
+               gmt_create, gmt_modified
+        FROM todo_item
+        WHERE tenant_id = #{tenantId}
+          AND owner_id = #{ownerId}
+          AND idem_key = #{idemKey}
+        LIMIT 1
+    </select>
+
+</mapper>
