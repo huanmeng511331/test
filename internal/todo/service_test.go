@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 )
 
 func newSUT() *TodoServiceImpl {
@@ -82,6 +83,43 @@ func TestParseIdentity_Missing(t *testing.T) {
 	assertBizCode(t, err, CodeSupport001)
 }
 
+func TestCreateTodo_GmtCreateFixedEast8(t *testing.T) {
+	sut := newSUT()
+	sut.now = func() time.Time { return time.Date(2026, 12, 15, 2, 0, 0, 0, time.UTC) }
+	resp, err := sut.CreateTodo(context.Background(), Identity{UserID: 10, TenantID: 20}, CreateTodoRequest{ItemName: "ok"})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if resp.GmtCreate != "2026-12-15 10:00:00" {
+		t.Fatalf("want gmtCreate 2026-12-15 10:00:00, got %s", resp.GmtCreate)
+	}
+}
+
+func TestCreateTodo_InvalidIdentity(t *testing.T) {
+	_, err := newSUT().CreateTodo(context.Background(), Identity{UserID: 0, TenantID: 20}, CreateTodoRequest{ItemName: "ok"})
+	assertBizCode(t, err, CodeSupport001)
+	_, err = newSUT().CreateTodo(context.Background(), Identity{UserID: 10, TenantID: 0}, CreateTodoRequest{ItemName: "ok"})
+	assertBizCode(t, err, CodeSupport001)
+}
+
+func TestGetTodo_UserIsolation(t *testing.T) {
+	sut := newSUT()
+	ctx := context.Background()
+	created, err := sut.CreateTodo(ctx, Identity{UserID: 1, TenantID: 100}, CreateTodoRequest{ItemName: "a"})
+	if err != nil {
+		t.Fatalf("create failed: %v", err)
+	}
+	_, err = sut.GetTodo(ctx, Identity{UserID: 2, TenantID: 100}, GetTodoRequest{ID: created.ID})
+	assertBizCode(t, err, CodeTodo003)
+}
+
+func TestCreateTodo_ContextCanceled(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, err := newSUT().CreateTodo(ctx, Identity{UserID: 1, TenantID: 1}, CreateTodoRequest{ItemName: "ok"})
+	assertBizCode(t, err, CodeTodo004)
+}
+
 func assertBizCode(t *testing.T, err error, want string) {
 	t.Helper()
 	var bizErr *BizError
@@ -96,6 +134,6 @@ func (f *failingRepo) Insert(context.Context, TodoItem) (int64, error) {
 	return 0, errors.New("db down")
 }
 
-func (f *failingRepo) SelectByID(context.Context, int64, int64) (TodoItem, bool, error) {
+func (f *failingRepo) SelectByID(context.Context, Identity, int64) (TodoItem, bool, error) {
 	return TodoItem{}, false, errors.New("db down")
 }

@@ -23,8 +23,9 @@ const (
 
 // BizError 带业务错误码的自定义异常。
 type BizError struct {
-	Code string
-	Msg  string
+	Code  string
+	Msg   string
+	Cause error
 }
 
 func (e *BizError) Error() string {
@@ -34,4 +35,9 @@ func (e *BizError) Error() string {
 // NewBizError 构造业务异常。
 func NewBizError(code, msg string) *BizError {
 	return &BizError{Code: code, Msg: msg}
+}
+
+// NewBizErrorWithCause 构造携带底层原因的异常，用于日志记录根因，对外文案保持不变。
+func NewBizErrorWithCause(code, msg string, cause error) *BizError {
+	return &BizError{Code: code, Msg: msg, Cause: cause}
 }

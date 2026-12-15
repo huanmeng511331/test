@@ -8,7 +8,7 @@ CREATE TABLE IF NOT EXISTS todo_item (
     is_deleted TINYINT NOT NULL DEFAULT 0 COMMENT '逻辑删除标识：0=未删除，1=已删除',
     gmt_create DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     gmt_modified DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '修改时间',
-    PRIMARY KEY (id),
+    CONSTRAINT pk_todo_item PRIMARY KEY (id),
     KEY idx_todo_item_tenant_user (tenant_id, user_id, gmt_create),
     KEY idx_todo_item_tenant_id (tenant_id, id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='待办事项';
