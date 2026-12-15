@@ -13,6 +13,8 @@
 | `CreateTodoRequest` / `CreateTodoResponse` | `internal/todo/model.go` | 服务层入参/出参 |
 | `BizError` 及错误码常量 | `internal/todo/errors.go` | `OK`、`TODO_001`–`TODO_005`、`TODO_999` |
 | `AuthContext` / `Authenticator` | `internal/todo/auth.go` | 登录态解析与 `todo:create` 权限判断 |
+| `GatewayAuthenticator` | `internal/todo/gateway_auth.go` | 校验网关 HMAC-SHA256 签名与时间戳，拒绝伪造身份头 |
+| `FeatureGate` | `internal/todo/feature.go` | 按总开关与租户尾号灰度放行，关闭返回 `TODO_006` |
 | `Repository` / `MySQLRepository` | `internal/todo/repository.go` | `Insert` 参数化写入并返回自增主键 |
 | `Service` / `TodoServiceImpl` | `internal/todo/service.go` | `CreateTodo` 业务规则 R03–R06 |
 | `Handler` | `internal/todo/handler.go` | `POST /api/todo/create` |
@@ -46,6 +48,7 @@
 - `tenant_id`、`user_id` 仅取登录态上下文，忽略客户端传入值。
 - 权限点：`todo:create`。
 - 错误码：`TODO_001` 名称空、`TODO_002` 未登录、`TODO_003` 名称超长、`TODO_004` 描述超长、`TODO_005` 无权限、`TODO_999` 系统内部错误。
+- 灰度/应急：`TODO_FEATURE_ENABLED=false` 全量关闭，或 `TODO_GRAY_TENANT_TAILS=1,2` 仅放行指定租户尾号；关闭时返回 `TODO_006 功能暂不可用`。
 
 ## 数据模型
 

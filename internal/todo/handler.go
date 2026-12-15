@@ -17,14 +17,24 @@ const (
 type Handler struct {
 	service       Service
 	authenticator Authenticator
+	featureGate   FeatureGate
 	logger        *slog.Logger
 }
 
 // NewHandler 创建待办事项 HTTP 处理器。
 func NewHandler(service Service, authenticator Authenticator) *Handler {
+	return NewHandlerWithGate(service, authenticator, NewFeatureGate(true, nil))
+}
+
+// NewHandlerWithGate 创建带灰度/应急开关的待办事项 HTTP 处理器。
+func NewHandlerWithGate(service Service, authenticator Authenticator, featureGate FeatureGate) *Handler {
+	if featureGate == nil {
+		featureGate = NewFeatureGate(true, nil)
+	}
 	return &Handler{
 		service:       service,
 		authenticator: authenticator,
+		featureGate:   featureGate,
 		logger:        slog.Default(),
 	}
 }
@@ -42,10 +52,18 @@ type apiResponse struct {
 	Data   interface{} `json:"data,omitempty"`
 }
 
+// createTodoData 新增待办事项成功出参数据。
+type createTodoData struct {
+	ID int64 `json:"id"`
+}
+
 // ServeHTTP 处理 POST /api/todo/create。
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		w.WriteHeader(http.StatusMethodNotAllowed)
+		writeResponse(w, http.StatusMethodNotAllowed, apiResponse{
+			Result: CodeMethodNotAllowed,
+			Msg:    errorMessages[CodeMethodNotAllowed],
+		})
 		return
 	}
 
@@ -56,6 +74,11 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if !auth.HasPermission(PermissionTodoCreate) {
 		writeResponse(w, http.StatusOK, apiResponse{Result: CodeNoPermission, Msg: errorMessages[CodeNoPermission]})
+		return
+	}
+	if h.featureGate != nil && !h.featureGate.Allowed(auth) {
+		h.logger.Warn("create todo rejected: feature disabled", "code", CodeFeatureDisabled, "tenantId", auth.TenantID)
+		writeResponse(w, http.StatusOK, apiResponse{Result: CodeFeatureDisabled, Msg: errorMessages[CodeFeatureDisabled]})
 		return
 	}
 
@@ -87,7 +110,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	writeResponse(w, http.StatusOK, apiResponse{
 		Result: ResultOK,
 		Msg:    successMessage,
-		Data:   map[string]interface{}{"id": resp.ID},
+		Data:   createTodoData{ID: resp.ID},
 	})
 }
 
@@ -95,5 +118,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func writeResponse(w http.ResponseWriter, status int, resp apiResponse) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(resp)
+	if err := json.NewEncoder(w).Encode(resp); err != nil {
+		slog.Default().Error("write todo response failed", "error", err)
+	}
 }

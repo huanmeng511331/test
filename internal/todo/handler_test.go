@@ -69,7 +69,8 @@ func TestHandler_should_returnOKAndId_when_requestValid(t *testing.T) {
 	if !ok {
 		t.Fatalf("expected data object, got %T", resp.Data)
 	}
-	if data["id"].(float64) != 1 {
+	id, ok := data["id"].(float64)
+	if !ok || id != 1 {
 		t.Fatalf("expected data.id 1, got %v", data["id"])
 	}
 	item := repo.last()
@@ -187,5 +188,27 @@ func TestHandler_should_return405_when_methodNotPost(t *testing.T) {
 	// Assert
 	if rec.Code != http.StatusMethodNotAllowed {
 		t.Fatalf("expected 405, got %d", rec.Code)
+	}
+}
+
+func TestHandler_should_returnTodo006_when_featureDisabled(t *testing.T) {
+	// Arrange
+	repo := &fakeRepository{}
+	auth := fakeAuthenticator{
+		auth: AuthContext{UserID: 2001, TenantID: 1001, Permissions: []string{PermissionTodoCreate}},
+		ok:   true,
+	}
+	h := NewHandlerWithGate(NewTodoServiceImpl(repo), auth, NewFeatureGate(false, nil))
+
+	// Act
+	rec := doRequest(h, http.MethodPost, `{"title":"提交周报"}`, nil)
+
+	// Assert
+	resp := decodeResponse(t, rec)
+	if resp.Result != CodeFeatureDisabled {
+		t.Fatalf("expected %s, got %q", CodeFeatureDisabled, resp.Result)
+	}
+	if len(repo.inserted) != 0 {
+		t.Fatal("repository must not be called when feature disabled")
 	}
 }

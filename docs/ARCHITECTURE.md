@@ -25,5 +25,6 @@ db/migration/        MySQL 建表脚本
 ## 公共支撑
 
 - 错误码与统一出参：`internal/todo/errors.go`（`result`/`msg`/`data`）。
-- 登录态上下文：`internal/todo/auth.go` 的 `Authenticator` 接口，生产环境接入全局登录态拦截器，`cmd/todo/main.go` 提供基于请求头的默认实现。
+- 登录态上下文：`internal/todo/auth.go` 的 `Authenticator` 接口，`internal/todo/gateway_auth.go` 提供基于网关共享密钥 HMAC-SHA256 验签（`X-Auth-Signature`/`X-Auth-Timestamp`）的实现，拒绝客户端伪造身份头；密钥由环境变量 `TODO_GATEWAY_AUTH_SECRET` 注入。
+- 灰度/应急开关：`internal/todo/feature.go` 的 `FeatureGate`，由 `TODO_FEATURE_ENABLED`（默认 true）与 `TODO_GRAY_TENANT_TAILS`（租户尾号，逗号分隔）控制，关闭时返回 `TODO_006 功能暂不可用`。
 - 日志：标准库 `log/slog`，不输出描述正文。

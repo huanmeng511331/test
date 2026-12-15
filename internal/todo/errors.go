@@ -11,6 +11,8 @@ const (
 	CodeTitleTooLong       = "TODO_003"
 	CodeDescriptionTooLong = "TODO_004"
 	CodeNoPermission       = "TODO_005"
+	CodeFeatureDisabled    = "TODO_006"
+	CodeMethodNotAllowed   = "TODO_007"
 	CodeInternalError      = "TODO_999"
 )
 
@@ -41,6 +43,8 @@ var errorMessages = map[string]string{
 	CodeTitleTooLong:       "事项名称长度超限",
 	CodeDescriptionTooLong: "事项描述长度超限",
 	CodeNoPermission:       "无待办创建权限",
+	CodeFeatureDisabled:    "功能暂不可用",
+	CodeMethodNotAllowed:   "请求方法不支持",
 	CodeInternalError:      "系统内部错误",
 }
 

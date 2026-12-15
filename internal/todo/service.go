@@ -8,6 +8,9 @@ import (
 	"unicode/utf8"
 )
 
+// dbOperationTimeout 单次数据库写入的显式超时时间。
+const dbOperationTimeout = 3 * time.Second
+
 // Service 待办事项业务接口（S01）。
 type Service interface {
 	// CreateTodo 校验并入参并创建待办事项，返回新建主键。
@@ -26,7 +29,7 @@ func NewTodoServiceImpl(repo Repository) *TodoServiceImpl {
 	return &TodoServiceImpl{
 		repo:   repo,
 		logger: slog.Default(),
-		now:    time.Now,
+		now:    func() time.Time { return time.Now().UTC() },
 	}
 }
 
@@ -58,12 +61,15 @@ func (s *TodoServiceImpl) CreateTodo(ctx context.Context, request CreateTodoRequ
 		GmtModified: now,
 	}
 
-	id, err := s.repo.Insert(ctx, item)
+	dbCtx, cancel := context.WithTimeout(ctx, dbOperationTimeout)
+	defer cancel()
+	id, err := s.repo.Insert(dbCtx, item)
 	if err != nil {
 		s.logger.Error("create todo failed: repository insert error",
 			"code", CodeInternalError,
 			"tenantId", item.TenantID,
 			"userId", item.UserID,
+			"costMs", time.Since(start).Milliseconds(),
 			"error", err)
 		return CreateTodoResponse{}, newBizError(CodeInternalError, err)
 	}
