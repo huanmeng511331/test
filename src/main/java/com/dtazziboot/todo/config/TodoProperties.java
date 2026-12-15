@@ -16,6 +16,9 @@ public class TodoProperties {
     /** 内容短窗防重窗口（秒）。 */
     private long dedupWindowSeconds = 5L;
 
+    /** 网关签名密钥，用于校验透传身份请求头未被客户端伪造。 */
+    private String gatewaySignatureSecret = "";
+
     public boolean isEnabled() {
         return enabled;
     }
@@ -30,5 +33,13 @@ public class TodoProperties {
 
     public void setDedupWindowSeconds(long dedupWindowSeconds) {
         this.dedupWindowSeconds = dedupWindowSeconds;
+    }
+
+    public String getGatewaySignatureSecret() {
+        return gatewaySignatureSecret;
+    }
+
+    public void setGatewaySignatureSecret(String gatewaySignatureSecret) {
+        this.gatewaySignatureSecret = gatewaySignatureSecret;
     }
 }

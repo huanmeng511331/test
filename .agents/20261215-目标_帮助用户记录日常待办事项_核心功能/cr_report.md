@@ -267,16 +267,16 @@ L17|private long dedupWindowSeconds = 5L;
 
 ### P1
 
-- [ ] **P1** `G2.1` `src/main/java/com/dtazziboot/todo/service/impl/TodoItemServiceImpl.java:72-75` — 实现 `requestId` 幂等键（如基于 `(tenant_id, creator_id, requestId)` 的防重存储/唯一键），命中时返回首次创建结果，或从 I01 入参契约中移除该字段
-- [ ] **P1** `G1.1` `src/main/java/com/dtazziboot/todo/service/impl/TodoItemServiceImpl.java:80-100` — 为并发创建增加防重保护（如数据库唯一约束或基于幂等键的原子占位），避免同内容请求并发重复落库
-- [ ] **P1** `G14.3` / `M016` `src/main/java/com/dtazziboot/todo/service/impl/TodoItemServiceImpl.java:82` — 显式指定时区（如 `ZoneId.systemDefault()` 或统一 UTC/Asia/Shanghai）与数据库时间口径对齐，保证防重窗口正确
-- [ ] **P1** `G16.2` `src/main/java/com/dtazziboot/todo/exception/GlobalExceptionHandler.java:22` — 在异常日志中补充 traceId、tenantId、creatorId 等可追溯上下文
-- [ ] **P1** `S8.1` `src/main/java/com/dtazziboot/todo/auth/LoginInterceptor.java:21-26` — 对 `X-Tenant-Id`/`X-User-Id` 增加网关签名校验或强制由网关覆盖外部请求头，防止绕过网关时身份伪造
+- [x] **P1** `G2.1` `src/main/java/com/dtazziboot/todo/service/impl/TodoItemServiceImpl.java:72-75` — 实现 `requestId` 幂等键（如基于 `(tenant_id, creator_id, requestId)` 的防重存储/唯一键），命中时返回首次创建结果，或从 I01 入参契约中移除该字段
+- [x] **P1** `G1.1` `src/main/java/com/dtazziboot/todo/service/impl/TodoItemServiceImpl.java:80-100` — 为并发创建增加防重保护（如数据库唯一约束或基于幂等键的原子占位），避免同内容请求并发重复落库
+- [x] **P1** `G14.3` / `M016` `src/main/java/com/dtazziboot/todo/service/impl/TodoItemServiceImpl.java:82` — 显式指定时区（如 `ZoneId.systemDefault()` 或统一 UTC/Asia/Shanghai）与数据库时间口径对齐，保证防重窗口正确
+- [x] **P1** `G16.2` `src/main/java/com/dtazziboot/todo/exception/GlobalExceptionHandler.java:22` — 在异常日志中补充 traceId、tenantId、creatorId 等可追溯上下文
+- [x] **P1** `S8.1` `src/main/java/com/dtazziboot/todo/auth/LoginInterceptor.java:21-26` — 对 `X-Tenant-Id`/`X-User-Id` 增加网关签名校验或强制由网关覆盖外部请求头，防止绕过网关时身份伪造
 
 ### P2（可选）
 
-- [ ] **P2** `A3.4` `src/main/java/com/dtazziboot/todo/auth/LoginInterceptor.java:12` — 拆分过长 Javadoc 行至 ≤120 字符
-- [ ] **P2** `A3.4` `src/main/java/com/dtazziboot/todo/service/impl/TodoItemServiceImpl.java:83` — 拆分超长语句至 ≤120 字符
-- [ ] **P2** `G11.2` `src/test/java/com/dtazziboot/todo/service/impl/TodoItemServiceImplTest.java:163` — 补充 requestId 超长、name 首尾空白裁剪、description=null 边界单测
+- [x] **P2** `A3.4` `src/main/java/com/dtazziboot/todo/auth/LoginInterceptor.java:12` — 拆分过长 Javadoc 行至 ≤120 字符
+- [x] **P2** `A3.4` `src/main/java/com/dtazziboot/todo/service/impl/TodoItemServiceImpl.java:83` — 拆分超长语句至 ≤120 字符
+- [x] **P2** `G11.2` `src/test/java/com/dtazziboot/todo/service/impl/TodoItemServiceImplTest.java:163` — 补充 requestId 超长、name 首尾空白裁剪、description=null 边界单测
 - [ ] **P2** `G16.1` `src/main/java/com/dtazziboot/todo/service/impl/TodoItemServiceImpl.java:104` — 接入接口级成功率/耗时指标埋点
 - [ ] **P2** `G17.1` `src/main/java/com/dtazziboot/todo/config/TodoProperties.java:14` — 将功能开关接入动态配置（配置中心/刷新能力），支持无需重启关闭

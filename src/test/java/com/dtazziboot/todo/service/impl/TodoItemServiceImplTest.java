@@ -17,6 +17,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DuplicateKeyException;
 
 import java.time.LocalDateTime;
 
@@ -158,6 +159,71 @@ class TodoItemServiceImplTest {
         BizException ex = assertThrows(BizException.class, () -> todoItemService.create(request));
 
         assertEquals(ResultCode.SYSTEM_ERROR, ex.getResultCode());
+    }
+
+    @Test
+    void should_returnExisting_when_requestIdHit() {
+        TodoItemCreateRequest request = buildRequest("准备周会材料", "整理本周进展", "req-dup");
+        when(todoProperties.isEnabled()).thenReturn(true);
+        TodoItemDO existing = new TodoItemDO();
+        existing.setId(777L);
+        existing.setName("准备周会材料");
+        existing.setDescription("整理本周进展");
+        when(todoItemMapper.selectByRequestId(eq("tenant-1"), eq("user-1"), eq("req-dup")))
+                .thenReturn(existing);
+
+        TodoItemCreateResponse response = todoItemService.create(request);
+
+        assertEquals(777L, response.getId());
+        verify(todoItemMapper, never()).insert(any(TodoItemDO.class));
+    }
+
+    @Test
+    void should_returnExisting_when_concurrentInsertHitsUniqueKey() {
+        TodoItemCreateRequest request = buildRequest("准备周会材料", "整理本周进展", "req-concurrent");
+        when(todoProperties.isEnabled()).thenReturn(true);
+        when(todoProperties.getDedupWindowSeconds()).thenReturn(0L);
+        TodoItemDO existing = new TodoItemDO();
+        existing.setId(666L);
+        existing.setName("准备周会材料");
+        existing.setDescription("整理本周进展");
+        when(todoItemMapper.selectByRequestId(eq("tenant-1"), eq("user-1"), eq("req-concurrent")))
+                .thenReturn(null)
+                .thenReturn(existing);
+        when(todoItemMapper.insert(any(TodoItemDO.class))).thenThrow(new DuplicateKeyException("duplicate"));
+
+        TodoItemCreateResponse response = todoItemService.create(request);
+
+        assertEquals(666L, response.getId());
+    }
+
+    @Test
+    void should_throwParamInvalid_when_requestIdTooLong() {
+        TodoItemCreateRequest request = buildRequest("name", "desc", "r".repeat(65));
+        when(todoProperties.isEnabled()).thenReturn(true);
+
+        BizException ex = assertThrows(BizException.class, () -> todoItemService.create(request));
+
+        assertEquals(ResultCode.PARAM_INVALID, ex.getResultCode());
+    }
+
+    @Test
+    void should_trimNameAndDefaultDescription_when_descriptionNull() {
+        TodoItemCreateRequest request = buildRequest("  准备周会材料  ", null, null);
+        when(todoProperties.isEnabled()).thenReturn(true);
+        when(todoProperties.getDedupWindowSeconds()).thenReturn(5L);
+        when(todoItemMapper.selectRecentDuplicate(eq("tenant-1"), eq("user-1"), eq("准备周会材料"),
+                eq(""), any(LocalDateTime.class))).thenReturn(null);
+        when(todoItemMapper.insert(any(TodoItemDO.class))).thenAnswer(invocation -> {
+            TodoItemDO entity = invocation.getArgument(0);
+            entity.setId(1002L);
+            return 1;
+        });
+
+        TodoItemCreateResponse response = todoItemService.create(request);
+
+        assertEquals("准备周会材料", response.getName());
+        assertEquals("", response.getDescription());
     }
 
     private TodoItemCreateRequest buildRequest(String name, String description, String requestId) {

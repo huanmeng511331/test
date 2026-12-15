@@ -22,3 +22,5 @@ todo:
     enabled: ${TODO_CREATE_ENABLED:true}
     # 内容短窗防重窗口（秒）
     dedup-window-seconds: 5
+    # 网关透传身份请求头的 HMAC 签名密钥，通过环境变量注入，禁止明文入仓
+    gateway-signature-secret: ${TODO_GATEWAY_SIGNATURE_SECRET:}

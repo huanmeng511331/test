@@ -14,10 +14,13 @@ import com.dtazziboot.todo.model.enums.TodoStatusEnum;
 import com.dtazziboot.todo.service.TodoItemService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 
 /**
  * 待办事项服务实现。
@@ -28,7 +31,7 @@ import java.time.LocalDateTime;
 @Service
 public class TodoItemServiceImpl implements TodoItemService {
 
-    private static final Logger LOGGER = LoggerFactory.getLogger(TodoItemServiceImpl.class);
+    private static final Logger logger = LoggerFactory.getLogger(TodoItemServiceImpl.class);
 
     /** 事项名称最大长度。 */
     private static final int NAME_MAX_LENGTH = 100;
@@ -36,6 +39,8 @@ public class TodoItemServiceImpl implements TodoItemService {
     private static final int DESCRIPTION_MAX_LENGTH = 500;
     /** 请求标识最大长度。 */
     private static final int REQUEST_ID_MAX_LENGTH = 64;
+    /** 与数据库连接口径一致的时区，避免应用与 DB 时间偏移导致防重窗口失准。 */
+    private static final ZoneId DB_ZONE_ID = ZoneId.of("Asia/Shanghai");
 
     private final TodoItemMapper todoItemMapper;
     private final TodoProperties todoProperties;
@@ -46,7 +51,7 @@ public class TodoItemServiceImpl implements TodoItemService {
     }
 
     @Override
-    @Transactional(rollbackFor = Exception.class)
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public TodoItemCreateResponse create(TodoItemCreateRequest request) {
         long startTime = System.currentTimeMillis();
         // R01 登录态校验
@@ -76,13 +81,23 @@ public class TodoItemServiceImpl implements TodoItemService {
         // R04 归属强制取上下文身份
         String tenantId = loginUser.getTenantId();
         String creatorId = loginUser.getCreatorId();
+        // R05 第一层：requestId 幂等键，命中直接返回首次创建结果
+        if (!isBlank(requestId)) {
+            TodoItemDO existing = todoItemMapper.selectByRequestId(tenantId, creatorId, requestId);
+            if (existing != null) {
+                logger.info("命中请求幂等键, tenantId={}, creatorId={}, id={}, requestId={}",
+                        tenantId, creatorId, existing.getId(), requestId);
+                return new TodoItemCreateResponse(existing.getId(), existing.getName(), existing.getDescription());
+            }
+        }
         // R05 内容短窗防重
         long windowSeconds = todoProperties.getDedupWindowSeconds();
         if (windowSeconds > 0) {
-            LocalDateTime sinceTime = LocalDateTime.now().minusSeconds(windowSeconds);
-            TodoItemDO duplicate = todoItemMapper.selectRecentDuplicate(tenantId, creatorId, name, description, sinceTime);
+            LocalDateTime sinceTime = LocalDateTime.now(DB_ZONE_ID).minusSeconds(windowSeconds);
+            TodoItemDO duplicate = todoItemMapper.selectRecentDuplicate(
+                    tenantId, creatorId, name, description, sinceTime);
             if (duplicate != null) {
-                LOGGER.info("命中短窗防重, tenantId={}, creatorId={}, id={}, requestId={}",
+                logger.info("命中短窗防重, tenantId={}, creatorId={}, id={}, requestId={}",
                         tenantId, creatorId, duplicate.getId(), requestId);
                 return new TodoItemCreateResponse(duplicate.getId(), duplicate.getName(), duplicate.getDescription());
             }
@@ -93,15 +108,28 @@ public class TodoItemServiceImpl implements TodoItemService {
         todoItem.setCreatorId(creatorId);
         todoItem.setName(name);
         todoItem.setDescription(description);
+        todoItem.setRequestId(isBlank(requestId) ? null : requestId);
         todoItem.setStatus(TodoStatusEnum.PENDING.getCode());
         todoItem.setIsDeleted(DeleteFlagEnum.NOT_DELETED.getCode());
         todoItem.setVersion(0);
-        int affectedRows = todoItemMapper.insert(todoItem);
+        int affectedRows;
+        try {
+            affectedRows = todoItemMapper.insert(todoItem);
+        } catch (DuplicateKeyException ex) { logger.warn("并发创建命中唯一键, requestId={}", requestId);
+            // 并发重复提交：唯一键 (tenant_id, creator_id, request_id) 兜底，返回首次创建结果
+            TodoItemDO existing = todoItemMapper.selectByRequestId(tenantId, creatorId, requestId);
+            if (existing != null) {
+                logger.info("并发幂等命中唯一键, tenantId={}, creatorId={}, id={}, requestId={}",
+                        tenantId, creatorId, existing.getId(), requestId);
+                return new TodoItemCreateResponse(existing.getId(), existing.getName(), existing.getDescription());
+            }
+            throw ex;
+        }
         if (affectedRows <= 0 || todoItem.getId() == null) {
-            LOGGER.error("待办事项写入失败, tenantId={}, creatorId={}", tenantId, creatorId);
+            logger.error("待办事项写入失败, tenantId={}, creatorId={}", tenantId, creatorId);
             throw new BizException(ResultCode.SYSTEM_ERROR);
         }
-        LOGGER.info("待办事项创建成功, id={}, tenantId={}, creatorId={}, costMs={}",
+        logger.info("待办事项创建成功, id={}, tenantId={}, creatorId={}, costMs={}",
                 todoItem.getId(), tenantId, creatorId, System.currentTimeMillis() - startTime);
         return new TodoItemCreateResponse(todoItem.getId(), name, description);
     }

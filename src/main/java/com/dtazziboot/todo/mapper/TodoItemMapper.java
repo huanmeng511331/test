@@ -35,4 +35,16 @@ public interface TodoItemMapper {
                                      @Param("name") String name,
                                      @Param("description") String description,
                                      @Param("sinceTime") LocalDateTime sinceTime);
+
+    /**
+     * 按创建人与请求标识查询已创建的待办记录，用于请求级幂等。
+     *
+     * @param tenantId  租户标识
+     * @param creatorId 创建人标识
+     * @param requestId 客户端幂等请求标识
+     * @return 命中的待办记录，未命中返回 null
+     */
+    TodoItemDO selectByRequestId(@Param("tenantId") String tenantId,
+                                 @Param("creatorId") String creatorId,
+                                 @Param("requestId") String requestId);
 }

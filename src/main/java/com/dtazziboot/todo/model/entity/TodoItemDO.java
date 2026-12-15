@@ -12,6 +12,7 @@ public class TodoItemDO {
     private String creatorId;
     private String name;
     private String description;
+    private String requestId;
     private Integer status;
     private Integer isDeleted;
     private Integer version;
@@ -56,6 +57,14 @@ public class TodoItemDO {
 
     public void setDescription(String description) {
         this.description = description;
+    }
+
+    public String getRequestId() {
+        return requestId;
+    }
+
+    public void setRequestId(String requestId) {
+        this.requestId = requestId;
     }
 
     public Integer getStatus() {

@@ -11,9 +11,15 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 @Configuration
 public class WebMvcConfig implements WebMvcConfigurer {
 
+    private final TodoProperties todoProperties;
+
+    public WebMvcConfig(TodoProperties todoProperties) {
+        this.todoProperties = todoProperties;
+    }
+
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
-        registry.addInterceptor(new LoginInterceptor())
+        registry.addInterceptor(new LoginInterceptor(todoProperties))
                 .addPathPatterns("/api/**");
     }
 }

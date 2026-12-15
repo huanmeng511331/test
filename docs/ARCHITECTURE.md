@@ -27,11 +27,13 @@ controller -> service -> mapper -> MySQL(`todo_item`)
 ## 安全约束
 
 - 归属字段 `tenant_id`/`creator_id` 强制取登录上下文（`LoginInterceptor` 写入的 `LoginUserContext`），忽略请求体。
+- 网关透传身份请求头需通过 `X-Gateway-Signature`（HMAC-SHA256，密钥 `todo.create.gateway-signature-secret` 由环境变量注入）校验，校验失败返回 `TODO_002`。
 - `/api/**` 统一走登录态拦截器，无白名单。
 - SQL 全部使用 MyBatis 参数绑定，无字符串拼接。
 - 功能开关 `todo.create.enabled` 用于应急关闭新增入口。
 
 ## 配置
 
-`application.yml`：数据源、MyBatis mapper 路径、`todo.create.enabled`、`todo.create.dedup-window-seconds`。
+`application.yml`：数据源、MyBatis mapper 路径、`todo.create.enabled`、`todo.create.dedup-window-seconds`、
+`todo.create.gateway-signature-secret`。
 数据库密码通过环境变量注入，不写入配置文件。
